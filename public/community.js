@@ -270,7 +270,7 @@ function publicationCard(post) {
     <a class="community-link" href="#/post/${post.id}"><h3>${esc(post.title)}</h3></a>
     <p class="content-text">${esc(post.text)}</p>
     <div class="row community-meta">${personButton(post.author)}${post.organization ? organizationLink(post.organization) : ''}
-      ${timeMarkup(post.date)}<small>↑ ${fmt(post.rating.up)} · ↓ ${fmt(post.rating.down)}</small></div></section>`;
+      ${timeMarkup(post.date)}<small>${voteCounts(post.rating)}</small></div></section>`;
 }
 
 function organizationLink(org) {
@@ -297,8 +297,8 @@ async function showCommunityPost(id, focus) {
     await sessionReady;
     const post = await apiGet('posts', { id }, { signal });
     if (!node.isConnected || signal.aborted) return;
-    if (post.archiveId) {
-      location.replace(`#/entry/${post.archiveId}${focus ? '/' + focus : ''}`);
+    if (post.category || post.archiveId) {
+      location.replace(`#/entry/${post.category ? post.id : post.archiveId}${focus ? '/' + focus : ''}`);
       return;
     }
     const own = post.author?.id === accountProfile?.id && !!accountProfile;
