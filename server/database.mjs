@@ -1,6 +1,6 @@
 import { HttpError, sessionToken } from './http.mjs';
 
-export async function rpc(name, args) {
+function supabase() {
   const raw = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   let url;
@@ -10,6 +10,29 @@ export async function rpc(name, args) {
   } catch {
     throw new HttpError(503, 'Online services are unavailable. Please try again later.');
   }
+  return { url, key, auth: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }) } };
+}
+
+export async function uploadImage(name, type, bytes) {
+  const { url, auth } = supabase();
+  let response;
+  try {
+    response = await fetch(new URL('/storage/v1/object/project-images/' + name, url), {
+      method: 'POST', headers: { ...auth, 'Content-Type': type, 'Cache-Control': 'max-age=31536000', 'x-upsert': 'false' },
+      body: bytes, signal: AbortSignal.timeout(15000), redirect: 'error'
+    });
+  } catch {
+    throw new HttpError(503, 'Could not upload the photo. Please try again.');
+  }
+  if (!response.ok) {
+    console.error('Supabase storage upload failed', response.status);
+    throw new HttpError(503, 'Could not upload the photo. Please try again.');
+  }
+  return new URL('/storage/v1/object/public/project-images/' + name, url).href;
+}
+
+export async function rpc(name, args) {
+  const { url, key } = supabase();
 
   let response;
   try {

@@ -15,7 +15,8 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
   };
   const create = (action, payload, credentials) => reply(app.write(action,{ requestId:randomUUID(), ...payload },credentials));
   let alice, bob, cara, dan, message, comment, org, post, project;
-  const projectRating = async () => (await reply(app.get('catalog'))).find(item => item.id === project.id).rating;
+  const projects = async () => (await reply(app.get('catalog'))).projects;
+  const projectRating = async () => (await projects()).find(item => item.id === project.id).rating;
   await t.test('migrates, denies direct browser roles, preserves catalog', async () => {
     await app.db.exec('set role anon');
     await assert.rejects(app.db.query('select * from public.profiles'), { code:'42501' });
@@ -24,7 +25,9 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await assert.rejects(app.db.query('select * from public.kubo_sessions'), { code:'42501' });
     await assert.rejects(app.db.query("select public.kubo_write(null,'org_create','{}')"), { code:'42501' });
     await app.db.exec('set role service_role');
-    assert.deepEqual(await reply(app.get('catalog')),[]);
+    const empty = await reply(app.get('catalog'));
+    assert.deepEqual(empty.projects,[]);
+    assert.deepEqual(empty.categories.map(c => c.slug),['projects','tools','reports','analysis']);
     await app.db.exec('reset role');
   });
   await t.test('uses OAuth state, PKCE, identity refresh, expiry and verified sessions', async () => {
@@ -61,36 +64,76 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal(logout.status,200);
     await reply(app.write('message_create',{ text:'test', requestId:randomUUID() },updated),401);
   });
-  await t.test('owner-managed catalog projects with external downloads', async () => {
+  await t.test('owner-managed projects, several links, photos and filters', async () => {
     await app.db.query("update public.profiles set role='owner' where id=$1",[cara.profile.id]);
+    const links = [{ label:'GitHub', url:'https://github.com/example/kubo-hud/releases' }, { label:'Mirror', url:'https://mirror.example.org/hud.jar' }];
     const fields = { title:'Kubo HUD', category:'projects', summary:'A clean HUD', text:'Full description',
-      version:'1.21.11 Fabric', license:'MIT', downloadUrl:'https://github.com/example/kubo-hud/releases' };
+      version:'1.21.11 Fabric', license:'MIT', links, images:['https://images.example.org/cover.png'] };
     await reply(app.write('project_create',{ ...fields, requestId:randomUUID() },alice),403);
-    await reply(app.write('project_create',{ ...fields, downloadUrl:'http://example.com/x', requestId:randomUUID() },cara),400);
-    await reply(app.write('project_create',{ ...fields, downloadUrl:'javascript:alert(1)', requestId:randomUUID() },cara),400);
-    await reply(app.write('project_create',{ ...fields, category:'cracked', requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, links:[{ label:'x', url:'http://example.com/x' }], requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, links:[{ label:'x', url:'javascript:alert(1)' }], requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, links:[], requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, links:Array(11).fill(links[0]), requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, images:['data:image/png;base64,AAAA'], requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, category:'missing', requestId:randomUUID() },cara),400);
     const key = randomUUID();
     project = await reply(app.write('project_create',{ ...fields, requestId:key },cara));
     assert.deepEqual(await reply(app.write('project_create',{ ...fields, requestId:key },cara)),project);
-    const catalog = await reply(app.get('catalog'));
-    assert.equal(catalog.length,1);
-    assert.equal(catalog[0].author.id,cara.profile.id);
-    assert.equal(catalog[0].downloadUrl,fields.downloadUrl);
-    assert.equal((await reply(app.get('download',{ id:project.id }))).url,fields.downloadUrl);
-    assert.equal((await reply(app.get('catalog')))[0].downloads,1);
+    let list = await projects();
+    assert.equal(list.length,1);
+    assert.equal(list[0].author.id,cara.profile.id);
+    assert.deepEqual(list[0].links,links);
+    assert.deepEqual(list[0].images,fields.images);
+    assert.equal((await reply(app.get('download',{ id:project.id }))).url,links[0].url);
+    assert.equal((await reply(app.get('download',{ id:project.id, link:1 }))).url,links[1].url);
+    await reply(app.get('download',{ id:project.id, link:2 }),404);
+    await reply(app.get('download',{ id:project.id, link:-1 }),400);
+    assert.equal((await projects())[0].downloads,2);
     await reply(app.get('download',{ id:99999 }),404);
     await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2' },alice),403);
-    await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2', version:'' },cara));
-    const updated = (await reply(app.get('catalog')))[0];
+    await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2', version:'', links:[links[1]], images:[] },cara));
+    const updated = (await projects())[0];
     assert.equal(updated.title,'Kubo HUD 2');
     assert.equal(updated.version,'');
+    assert.deepEqual(updated.links,[links[1]]);
+    assert.deepEqual(updated.images,[]);
     assert.equal((await reply(app.get('posts',{ id:project.id }))).category,'projects');
     assert.equal((await reply(app.get('posts'))).length,0);
     const spare = await reply(app.write('project_create',{ ...fields, title:'Spare', requestId:randomUUID() },cara));
     await reply(app.write('project_delete',{ id:spare.id },alice),403);
     await reply(app.write('project_delete',{ id:spare.id },cara));
-    assert.equal((await reply(app.get('catalog'))).length,1);
+    assert.equal((await projects()).length,1);
     await reply(app.write('project_delete',{ id:spare.id },cara),404);
+
+    await reply(app.write('category_create',{ name:'Resource packs', color:'#ff0000' },alice),403);
+    await reply(app.write('category_create',{ name:'Bad', color:'red' },cara),400);
+    const created = await reply(app.write('category_create',{ name:'Resource packs', color:'#FF0000' },cara));
+    assert.match(created.slug,/^resource-packs-[0-9a-f]{6}$/);
+    await reply(app.write('category_create',{ name:'resource packs', color:'#00ff00' },cara),409);
+    const cyrillic = await reply(app.write('category_create',{ name:'Моды', color:'#00ff00' },cara));
+    assert.match(cyrillic.slug,/^filter-[0-9a-f]{6}$/);
+    let categories = (await reply(app.get('catalog'))).categories;
+    assert.deepEqual(categories.slice(-2).map(c => [c.name,c.color]),[['Resource packs','#ff0000'],['Моды','#00ff00']]);
+    const packed = await reply(app.write('project_create',{ ...fields, title:'Pack', category:created.slug, requestId:randomUUID() },cara));
+    await reply(app.write('category_delete',{ slug:created.slug },cara),409);
+    await reply(app.write('category_delete',{ slug:'projects' },alice),403);
+    await reply(app.write('project_delete',{ id:packed.id },cara));
+    await reply(app.write('category_delete',{ slug:created.slug },cara));
+    await reply(app.write('category_delete',{ slug:cyrillic.slug },cara));
+    await reply(app.write('category_delete',{ slug:created.slug },cara),404);
+    categories = (await reply(app.get('catalog'))).categories;
+    assert.equal(categories.length,4);
+    assert.equal(categories.find(c => c.slug === 'projects').count,1);
+
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452','hex');
+    const upload = (body, type, who) => app.raw('image_upload', body, type, who);
+    await reply(upload(png,'image/png',alice),403);
+    await reply(upload(Buffer.from('not an image at all'),'image/png',cara),400);
+    await reply(upload(png,'text/html',cara),415);
+    await reply(upload(Buffer.alloc(4 * 1024 * 1024 + 1, 0x89),'image/png',cara),413);
+    const uploaded = await reply(upload(png,'image/png',cara));
+    assert.match(uploaded.url,/^https:\/\/supabase\.example\/storage\/v1\/object\/public\/project-images\/\d{4}-\d{2}\/[0-9a-f]{32}\.png$/);
+    assert.equal(app.uploads.at(-1).type,'image/png');
     await app.db.query("update public.profiles set role='member' where id=$1",[cara.profile.id]);
   });
   await t.test('chat, voting, history, 304, author checks and idempotent creates', async () => {

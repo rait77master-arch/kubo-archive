@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),app=$('app'),drawer=$('drawer'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cats={projects:['Projects','#5c8dff','◇'],tools:['Tools','#2de3a0','⚒'],reports:['Reports','#ffb340','◈'],analysis:['Analyses','#c56bff','⌘']};let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');
+const $=id=>document.getElementById(id),app=$('app'),drawer=$('drawer'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let cats={};let categoryList=[];const cat=slug=>cats[slug]||['Other','#8a8f9e'];let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');
 const discordInvite = 'https://discord.gg/xbPFykgEX4';
 
 function nav() {
@@ -121,19 +121,23 @@ function reportLoginResult() {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
 }
-function art(e){let color=cats[e.c][1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${cats[e.c][0].toUpperCase()}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
+function art(e){let color=cat(e.c)[1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${esc(cat(e.c)[0].toUpperCase())}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
 function author(e){const name=e.author?.name||'Former member';return `<div class="row"><span class="avatar">${esc(Array.from(name).slice(0,2).join(''))}</span>${esc(name)} ${e.author?`<span class="badge" style="color:#2de3a0">${roleLabel(e.author.role)}</span>`:''}</div>`}
-function voteCounts(rating){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes">${ico('up')} ${up} · ${ico('down')} ${down}</span>`}
+function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
 function badges(e){return [e.version,e.license].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join(' ')}
-function card(e){const rating=entryRating(e);return `<article style="--accent:${cats[e.c][1]}"><a href="#/entry/${e.id}"><div class="thumb">${art(e)}</div><div class="body"><small class="accent">${cats[e.c][0].toUpperCase()}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p>${badges(e)}</p><div class="row foot between"><span>↓ ${fmt(e.downloads)} ${voteCounts(rating)}</span><span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
+function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:art(e)}
+function card(e){const rating=entryRating(e);return `<article style="--accent:${cat(e.c)[1]}"><a href="#/entry/${e.id}"><div class="thumb">${thumbMarkup(e)}</div><div class="body"><small class="accent">${esc(cat(e.c)[0].toUpperCase())}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p>${badges(e)}</p><div class="row foot between">${voteCounts(rating,e.downloads)}<span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
 function isAdmin(){return ['owner','administrator'].includes(accountProfile?.role)}
-function toEntry(p){return {id:p.id,c:cats[p.category]?p.category:'projects',title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,url:p.downloadUrl,downloads:p.downloads,date:Date.parse(p.date)}}
+function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 async function loadCatalog(force=false){
   if(catalogRequest&&!force)return catalogRequest;
   catalogRequest=(async()=>{
-    const items=await apiGet('catalog');
-    entries=items.map(toEntry);
-    archiveRatings=Object.fromEntries(items.map(p=>[p.id,p.rating]));
+    const data=await apiGet('catalog');
+    categoryList=data.categories;
+    cats=Object.fromEntries(categoryList.map(c=>[c.slug,[c.name,c.color]]));
+    entries=data.projects.map(toEntry);
+    archiveRatings=Object.fromEntries(data.projects.map(p=>[p.id,p.rating]));
     catalogLoaded=true;
   })();
   try{await catalogRequest}catch(error){catalogRequest=null;throw error}
@@ -148,10 +152,25 @@ function search() {
   return `<div class="search" id="archiveSearch">
     <div class="searchfield"><span aria-hidden="true">⌕</span><input id="q" type="search" aria-label="Search the archive" placeholder="Search the archive…" ></div>
     <div class="filters">
-      <label><span aria-hidden="true">◇</span><select id="filter" aria-label="Category"><option value="all">All</option>${Object.keys(cats).map(k => `<option value="${k}">${cats[k][0]}</option>`).join('')}</select></label>
+      <label><span aria-hidden="true">◇</span><select id="filter" aria-label="Category">${filterOptions()}</select></label>
       <label><span aria-hidden="true">⇅</span><select id="sort" aria-label="Sort by">${['Newest','Oldest','Top','Downloads'].map(s => `<option>${s}</option>`).join('')}</select></label>
     </div>
   </div>`;
+}
+function filterOptions() {
+  return '<option value="all">All</option>' + Object.keys(cats).map(k => `<option value="${esc(k)}">${esc(cats[k][0])}</option>`).join('');
+}
+function refreshFilters() {
+  const select = $('filter');
+  if (!select) return;
+  const state = listingStates.get(listingRoute);
+  select.innerHTML = filterOptions();
+  if (state.category !== 'all' && !cats[state.category]) state.category = 'all';
+  select.value = state.category;
+  const filters = $('archiveSearch').querySelector('.filters');
+  const button = filters.querySelector('[data-manage-filters]');
+  if (isAdmin() && !button) filters.insertAdjacentHTML('beforeend', '<button type="button" class="manage-filters" data-manage-filters>Edit filters</button>');
+  else if (!isAdmin() && button) button.remove();
 }
 function updateFilters() {
   listingStates.set(listingRoute, {q:$('q').value, category:$('filter').value, sort:$('sort').value, page:1});
@@ -168,10 +187,8 @@ function grid() {
   syncAddButton();
   const state = listingStates.get(listingRoute);
   const query = state.q.trim().toLowerCase();
-  const requiredVersion = {static:'Static', dynamic:'Dynamic'}[listingRoute];
   const list = entries.filter(e =>
     (state.category === 'all' || state.category === e.c) &&
-    (!requiredVersion || e.version === requiredVersion) &&
     [e.title,e.desc,e.author?.name||''].join(' ').toLowerCase().includes(query)
   );
   const sorters = {
@@ -210,11 +227,11 @@ function goToPage(page) {
 function showListing(route) {
   listingRoute = route;
   if (!listingStates.has(route)) {
-    const category = cats[route] ? route : ['static','dynamic'].includes(route) ? 'analysis' : 'all';
+    const category = route && route !== 'all' ? route : 'all';
     listingStates.set(route, {q:'',category,sort:'Newest',page:1});
   }
   const title = route
-    ? cats[route]?.[0] || ({static:'Static Analysis',dynamic:'Dynamic Analysis',all:'All uploads'})[route] || 'Archive'
+    ? cats[route]?.[0] || ({all:'All uploads'})[route] || 'Archive'
     : 'Welcome to Kubo Archive';
   const subtitle = route
     ? 'Browse original community contributions.'
@@ -250,37 +267,97 @@ async function detail(id, focus){
   }
   const e=entries.find(e=>e.id===id);
   if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
-  let host='';try{host=new URL(e.url).hostname}catch{}
-  const manage=isAdmin()?`<div class="row">${'<button type="button" class="compact-button" data-project-edit="'+e.id+'">Edit</button><button type="button" class="compact-button" data-project-delete="'+e.id+'">Delete</button>'}</div>`:'';
+  const manage=isAdmin()?`<div class="row"><button type="button" class="compact-button" data-project-edit="${e.id}">Edit</button><button type="button" class="compact-button" data-project-delete="${e.id}">Delete</button></div>`:'';
+  const photos=e.images.map(safeImage).filter(Boolean);
+  const gallery=photos.length?`<div class="panel"><h2>Photos</h2><div class="project-gallery">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div></div>`:'';
+  const links=e.links.map((link,i)=>{let host='';try{host=new URL(link.url).hostname}catch{}return `<div class="row between download-row"><span><b>${esc(link.label)}</b><br><small>${esc(host)}</small></span><button class="white" data-download="${id}" data-link="${i}">↓ Download</button></div>`}).join('');
   app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
-  <div class="panel"><small style="color:${cats[e.c][1]}">${cats[e.c][0]}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>
-    <div class="row between">${voteControls(entryRating(e),'post',id,'Project rating')}${manage}</div></div>
+  <div class="panel"><small style="color:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>
+    <div class="row between"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
+  ${gallery}
   <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p>
-    <h3>Details</h3><ul>${e.version?`<li>Version: ${esc(e.version)}</li>`:''}${e.license?`<li>License: ${esc(e.license)}</li>`:''}<li>Added ${new Date(e.date).toLocaleDateString()}</li><li>${fmt(e.downloads)} downloads</li></ul></div>
-  <div class="panel"><h2>Download</h2><div class="row between"><span>External download<br><small>${esc(host)}</small></span><button class="white" data-download="${id}">↓ Download</button></div></div>
+    <h3>Details</h3><ul>${e.version?`<li>Version: ${esc(e.version)}</li>`:''}${e.license?`<li>License: ${esc(e.license)}</li>`:''}<li>Added ${new Date(e.date).toLocaleDateString()}</li></ul></div>
+  <div class="panel"><h2>Download</h2>${links}</div>
   ${commentSection(id)}</div>`;
   mountComments(id, focus)}
-async function download(id){
+function openPhoto(index){
+  const e=entries.find(e=>e.id===+location.hash.split('/')[2]);const src=safeImage(e?.images[index]);if(!src)return;
+  $('modalBody').innerHTML=`<img class="photo-view" src="${esc(src)}" alt="" referrerpolicy="no-referrer">`;modal.showModal();
+}
+async function download(id,link=0){
   const e=entries.find(e=>e.id===id);if(!e)return;
   const tab=window.open('','_blank');
   try{
-    const {url}=await apiGet('download',{id});
+    const {url}=await apiGet('download',{id,link});
     e.downloads++;
+    const count=app.querySelector('[data-download-count]');if(count)count.textContent=fmt(e.downloads);
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
   }catch(error){tab?.close();showToast(error.message,true)}
 }
+function linkRow(link={}){return `<div class="row media-row" data-link-row><input name="link_label" maxlength="40" placeholder="Name (e.g. Download, Mirror)" aria-label="Link name" value="${esc(link.label||'')}"><input name="link_url" type="url" maxlength="500" placeholder="https://…" aria-label="Download link" value="${esc(link.url||'')}" required><button type="button" class="compact-button" data-remove-row aria-label="Remove link">×</button></div>`}
+function imageRow(url=''){return `<div class="row media-row" data-image-row><span class="media-thumb">${safeImage(url)?`<img src="${esc(safeImage(url))}" alt="" referrerpolicy="no-referrer">`:''}</span><input name="image_url" type="url" maxlength="500" placeholder="https://… photo link" aria-label="Photo link" value="${esc(url)}"><button type="button" class="compact-button" data-remove-row aria-label="Remove photo">×</button></div>`}
 function projectFields(e={}){
-  const options=Object.keys(cats).map(k=>`<option value="${k}" ${e.c===k?'selected':''}>${cats[k][0]}</option>`).join('');
+  const options=Object.keys(cats).map(k=>`<option value="${esc(k)}" ${e.c===k?'selected':''}>${esc(cats[k][0])}</option>`).join('');
+  const links=(e.links?.length?e.links:[{label:'Download',url:''}]).map(linkRow).join('');
   return `<label>Title<input name="title" maxlength="120" required value="${esc(e.title||'')}"></label>
-  <label>Category<select name="category" required>${options}</select></label>
+  <label>Filter<select name="category" required>${options}</select></label>
   <label>Short description<input name="summary" maxlength="200" required value="${esc(e.desc||'')}" placeholder="Shown on the card"></label>
   <label>Full description<textarea name="text" rows="6" maxlength="5000" required>${esc(e.text||'')}</textarea></label>
   <label>Version<input name="version" maxlength="40" value="${esc(e.version||'')}" placeholder="e.g. 1.21.11 Fabric"></label>
   <label>License<input name="license" maxlength="40" value="${esc(e.license||'')}" placeholder="e.g. MIT"></label>
-  <label>Download link<input name="downloadUrl" type="url" maxlength="500" required value="${esc(e.url||'')}" placeholder="https://github.com/…/releases"></label>
+  <fieldset class="media-set"><legend>Download links</legend><div data-link-list>${links}</div>
+    <button type="button" class="compact-button" data-add-link>+ Add link</button></fieldset>
+  <fieldset class="media-set"><legend>Photos</legend><div data-image-list>${(e.images||[]).map(imageRow).join('')}</div>
+    <div class="row"><button type="button" class="compact-button" data-add-image>+ Photo by link</button>
+    <label class="compact-button upload-button">Upload photo<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload-image hidden></label></div>
+    <small>The first photo is used as the card cover. PNG, JPEG, WebP or GIF up to 4 MB.</small></fieldset>
   <p><small>Only share your own projects or ones you have permission to distribute.</small></p>`;
 }
-function projectPayload(form){return Object.fromEntries(['title','category','summary','text','version','license','downloadUrl'].map(k=>[k,form.get(k)||'']))}
+function projectPayload(form){
+  const payload=Object.fromEntries(['title','category','summary','text','version','license'].map(k=>[k,form.get(k)||'']));
+  const labels=form.getAll('link_label'),urls=form.getAll('link_url');
+  payload.links=urls.map((url,i)=>({label:(labels[i]||'').trim()||'Download',url:url.trim()})).filter(link=>link.url);
+  payload.images=form.getAll('image_url').map(url=>url.trim()).filter(Boolean);
+  return payload;
+}
+$('actionFields').addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(button.hasAttribute('data-add-link')){const list=$('actionFields').querySelector('[data-link-list]');if(list.children.length<10)list.insertAdjacentHTML('beforeend',linkRow());else showToast('Up to 10 links.',true)}
+  else if(button.hasAttribute('data-add-image')){const list=$('actionFields').querySelector('[data-image-list]');if(list.children.length<8){list.insertAdjacentHTML('beforeend',imageRow());list.lastElementChild.querySelector('input').focus()}else showToast('Up to 8 photos.',true)}
+  else if(button.hasAttribute('data-remove-row')){const row=button.closest('[data-link-row],[data-image-row]');if(row.matches('[data-link-row]')&&row.parentElement.children.length===1){row.querySelectorAll('input').forEach(i=>i.value='');return}row.remove()}
+});
+$('actionFields').addEventListener('input',event=>{
+  if(event.target.name!=='image_url')return;
+  const thumb=event.target.closest('[data-image-row]').querySelector('.media-thumb');const src=safeImage(event.target.value.trim());
+  thumb.innerHTML=src?`<img src="${esc(src)}" alt="" referrerpolicy="no-referrer">`:'';
+});
+$('actionFields').addEventListener('change',async event=>{
+  const input=event.target;if(!input.matches('[data-upload-image]')||!input.files[0])return;
+  const list=$('actionFields').querySelector('[data-image-list]');
+  if(list.children.length>=8){showToast('Up to 8 photos.',true);input.value='';return}
+  const file=input.files[0];input.value='';
+  if(file.size>4*1024*1024){showToast('The photo must be 4 MB or smaller.',true);return}
+  const label=input.closest('.upload-button');label.classList.add('busy');label.firstChild.textContent='Uploading…';
+  try{
+    await sessionReady;
+    const response=await apiFetch(apiUrl('image_upload'),{method:'POST',headers:{'Content-Type':file.type,'X-Kubo-CSRF':csrfToken},body:file},60000);
+    const {url}=await responseData(response);
+    list.insertAdjacentHTML('beforeend',imageRow(url));
+  }catch(error){showToast(error.message,true)}
+  finally{label.classList.remove('busy');label.firstChild.textContent='Upload photo'}
+});
+function manageFilters(){
+  if(!isAdmin())return;
+  const rows=categoryList.map(c=>`<label class="row filter-row"><input type="checkbox" name="remove" value="${esc(c.slug)}" ${c.count?'disabled':''}><span class="filter-swatch" style="background:${esc(c.color)}"></span><span>${esc(c.name)}</span><small>${c.count?`${c.count} project${c.count===1?'':'s'}`:'empty'}</small></label>`).join('');
+  openAction('Edit filters',`<p><small>Tick a filter to remove it. Filters with projects can be removed after their projects are moved or deleted.</small></p>${rows}
+    <label>New filter<input name="name" maxlength="30" placeholder="e.g. Resource packs"></label>
+    <label>Color<input name="color" type="color" value="#5c8dff"></label>`,'Save',async form=>{
+    for(const slug of form.getAll('remove'))await apiWrite('category_delete',{slug});
+    const name=(form.get('name')||'').trim();
+    if(name)await apiWrite('category_create',{name,color:form.get('color')});
+    if(!name&&!form.getAll('remove').length)throw new ApiError(400,'Add a filter name or tick a filter to remove.');
+  },async()=>{showToast('Filters saved');await loadCatalog(true).catch(()=>{});route()});
+}
 async function newProject(){
   await sessionReady;if(!isAdmin())return;
   let retry=null;
@@ -397,7 +474,9 @@ document.addEventListener('click', event => {
     event.preventDefault();
     backArchive();
   } else if (button.dataset.page) goToPage(Number(button.dataset.page));
-  else if (button.dataset.download) download(Number(button.dataset.download));
+  else if (button.dataset.download) download(Number(button.dataset.download), Number(button.dataset.link || 0));
+  else if (button.dataset.photo) openPhoto(Number(button.dataset.photo));
+  else if (button.hasAttribute('data-manage-filters')) manageFilters();
   else if (button.hasAttribute('data-project-new')) newProject();
   else if (button.dataset.projectEdit) editProject(Number(button.dataset.projectEdit));
   else if (button.dataset.projectDelete) deleteProject(Number(button.dataset.projectDelete));
