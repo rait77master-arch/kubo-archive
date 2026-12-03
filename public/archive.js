@@ -269,12 +269,12 @@ async function detail(id, focus){
   if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
   const manage=isAdmin()?`<div class="row"><button type="button" class="compact-button" data-project-edit="${e.id}">Edit</button><button type="button" class="compact-button" data-project-delete="${e.id}">Delete</button></div>`:'';
   const photos=e.images.map(safeImage).filter(Boolean);
-  const gallery=photos.length?`<div class="panel"><h2>Photos</h2><div class="project-gallery">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div></div>`:'';
+  const gallery=photos.length?`<div class="project-gallery${photos.length===1?' single':''}" role="group" aria-label="Photos">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>`:'';
   const links=e.links.map((link,i)=>{let host='';try{host=new URL(link.url).hostname}catch{}return `<div class="row between download-row"><span><b>${esc(link.label)}</b><br><small>${esc(host)}</small></span><button class="white" data-download="${id}" data-link="${i}">↓ Download</button></div>`}).join('');
   app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
+  ${gallery}
   <div class="panel"><small style="color:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>
     <div class="row between"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
-  ${gallery}
   <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p>
     <h3>Details</h3><ul>${e.version?`<li>Version: ${esc(e.version)}</li>`:''}${e.license?`<li>License: ${esc(e.license)}</li>`:''}<li>Added ${new Date(e.date).toLocaleDateString()}</li></ul></div>
   <div class="panel"><h2>Download</h2>${links}</div>

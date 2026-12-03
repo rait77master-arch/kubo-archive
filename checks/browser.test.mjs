@@ -135,7 +135,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.getByRole('heading',{name:'Graphite HUD',exact:true}).waitFor();
     await bob.getByText('Full <b>description</b> text',{exact:true}).waitFor();
     projectUrl=bob.url();
-    await bob.getByRole('heading',{name:'Photos'}).waitFor();
+    await bob.getByRole('group',{name:'Photos'}).waitFor();
     assert.equal(await bob.locator('.project-gallery img').count(),2);
     assert.equal(await bob.locator('[data-download-count]').textContent(),'0');
     const popup=bob.waitForEvent('popup');
