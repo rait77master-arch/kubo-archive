@@ -18,6 +18,7 @@ async function loadArchiveRatings() {
   try {
     await loadCatalog(true);
     if ($('grid') !== gridNode) return;
+    refreshFilters();
     grid();
   } catch {
     if ($('grid') === gridNode) gridNode.innerHTML = '<p class="community-empty">Projects could not be loaded. Please try again.</p>';

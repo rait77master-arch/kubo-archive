@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { rpc, resolveProfile } from '../server/database.mjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
 import { HttpError, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,30 +49,76 @@ function secureLogo(value) {
   return url.href;
 }
 
-const projectCategories = ['projects','tools','reports','analysis'];
-
-function downloadLink(value) {
-  const clean = text(value, 'download link', 500);
+function httpsLink(value, field) {
+  const clean = text(value, field, 500);
   let url;
-  try { url = new URL(clean); } catch { invalid('download link'); }
+  try { url = new URL(clean); } catch { invalid(field); }
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.') ||
-      url.href.length > 500 || /\s/.test(url.href)) invalid('download link');
+      url.href.length > 500 || /\s/.test(url.href)) invalid(field);
   return url.href;
 }
 
+function list(value, field, max) {
+  if (!Array.isArray(value) || value.length > max) invalid(field);
+  return value;
+}
+
 function projectFields(body) {
+  const links = list(body.links, 'download links', 10).map(link => {
+    if (!link || typeof link !== 'object') invalid('download link');
+    return { label: text(link.label || 'Download', 'link name', 40), url: httpsLink(link.url, 'download link') };
+  });
+  if (!links.length) invalid('download links');
   return {
     title: text(body.title, 'title', 120),
-    category: choice(body.category, projectCategories, 'category'),
+    category: text(body.category, 'filter', 30),
     summary: text(body.summary, 'short description', 200),
     text: text(body.text, 'description', 5000),
     version: text(body.version ?? '', 'version', 40, 0),
     license: text(body.license ?? '', 'license', 40, 0),
-    downloadUrl: downloadLink(body.downloadUrl)
+    links,
+    images: list(body.images ?? [], 'photos', 8).map(image => httpsLink(image, 'photo link'))
   };
 }
 
-const projectActions = new Set(['project_create','project_update','project_delete']);
+function categorySlug(name) {
+  const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+  return (slug.length >= 2 ? slug : 'filter') + '-' + randomBytes(3).toString('hex');
+}
+
+const imageTypes = {
+  'image/png': [[0x89,0x50,0x4e,0x47], 'png'],
+  'image/jpeg': [[0xff,0xd8,0xff], 'jpg'],
+  'image/gif': [[0x47,0x49,0x46,0x38], 'gif'],
+  'image/webp': [[0x52,0x49,0x46,0x46], 'webp']
+};
+
+async function readImage(request) {
+  const type = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!imageTypes[type]) throw new HttpError(415, 'Use a PNG, JPEG, WebP or GIF image.');
+  if (!request.body) invalid('photo');
+  const max = 4 * 1024 * 1024;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      throw new HttpError(413, 'The photo must be 4 MB or smaller.');
+    }
+    chunks.push(value);
+  }
+  const bytes = Buffer.concat(chunks);
+  const [magic, extension] = imageTypes[type];
+  const webp = type !== 'image/webp' || bytes.subarray(8, 12).toString('latin1') === 'WEBP';
+  if (bytes.length < 12 || !magic.every((byte, i) => bytes[i] === byte) || !webp) invalid('photo');
+  return { bytes, type, extension };
+}
+
+const projectActions = new Set(['project_create','project_update','project_delete','category_create','category_delete']);
 
 async function parseBody(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
@@ -103,7 +149,11 @@ async function parseBody(request) {
 function getQuery(action, q, actor) {
   switch (action) {
     case 'catalog': return ['kubo_catalog', { actor }];
-    case 'download': return ['kubo_project_download', { project: id(q.get('id'), 'project ID', false) }];
+    case 'download': {
+      const link = q.has('link') ? Number(q.get('link')) : 0;
+      if (!Number.isInteger(link) || link < 0 || link > 9) invalid('download link');
+      return ['kubo_project_download', { project: id(q.get('id'), 'project ID', false), link }];
+    }
     case 'chat': {
       const known = q.get('known')?.split(',') || [];
       if (known.length > 100) invalid('chat history');
@@ -191,6 +241,15 @@ function writeQuery(action, body) {
     case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
     case 'project_update': return { id: target(), ...projectFields(body) };
     case 'project_delete': return { id: target() };
+    case 'category_create': {
+      const name = text(body.name, 'filter name', 30);
+      const color = typeof body.color === 'string' && /^#[0-9a-f]{6}$/i.test(body.color) ? body.color.toLowerCase() : invalid('color');
+      return { name, color, slug: categorySlug(name) };
+    }
+    case 'category_delete': {
+      if (typeof body.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,29}$/.test(body.slug)) invalid('filter');
+      return { slug: body.slug };
+    }
     default: throw new HttpError(404, 'Unknown action.');
   }
 }
@@ -199,7 +258,8 @@ const limits = {
   message_create: [12, 'chat'], comment_create: [10, 'comments'], post_create: [4, 'posts'],
   vote: [48, 'votes'], report: [5, 'reports'], org_invite: [8, 'invitations'],
   org_create: [3, 'org_creation'], read_notifications: [60, 'notifications'],
-  project_create: [10, 'projects'], project_update: [20, 'projects'], project_delete: [20, 'projects']
+  project_create: [10, 'project_create'], project_update: [30, 'project_edit'], project_delete: [30, 'project_edit'],
+  category_create: [20, 'categories'], category_delete: [20, 'categories']
 };
 
 function clientKey(request) {
@@ -233,6 +293,18 @@ export default {
           return new Response(payload, { headers: result });
         }
         return json(data);
+      }
+      if (request.method === 'POST' && action === 'image_upload') {
+        requireCsrf(request, sessionToken(request));
+        const { profile } = await resolveProfile(request);
+        if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
+        if (!['owner','administrator'].includes(profile.role)) throw new HttpError(403, 'Only site owners and administrators can upload photos.');
+        if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'uploads', maximum: 20, seconds: 60 })) {
+          throw new HttpError(429, 'Too many uploads. Please wait a minute.');
+        }
+        const image = await readImage(request);
+        const name = new Date().toISOString().slice(0, 7) + '/' + randomBytes(16).toString('hex') + '.' + image.extension;
+        return json({ url: await uploadImage(name, image.type, image.bytes) });
       }
       if (request.method === 'POST') {
         requireCsrf(request, sessionToken(request));
