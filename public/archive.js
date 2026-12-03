@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),app=$('app'),drawer=$('drawer'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cats={projects:['Projects','#5c8dff','◇'],tools:['Tools','#2de3a0','⚒'],reports:['Reports','#ffb340','◈'],analysis:['Analyses','#c56bff','⌘']};const names=[['Orbit HUD','Slate Renderer','Pebble Inventory','Lumen UI','Atlas Maps','Quiet Chat','Cinder Config','Frost Panels','Moss Resources'],['Hexscope','Hashline','Packet Ledger','Jar Lens','Logsmith','String Atlas','Permission Map','Trace Notes','Entropy Grid'],['Glassdrop','Ashline','Driftwood','Grey Finch','Hollow Paper','Night Quartz','Soft Echo','Copper Leaf','Silent Moss'],['Archive Structure','Header Anatomy','String Classification','Integrity Baselines','Process Timeline','Filesystem Events','Network Observations','Sandbox Journal','Behavior Comparison']];const descriptions=[['Accessible Minecraft HUD','Lightweight rendering components','Inventory organization mod','Desktop interface components','Offline map visualization','Chat accessibility improvements','Typed configuration library','Responsive desktop layouts','Resource pack organization'],['Read-only hexadecimal inspection','Local checksum verification','Offline capture summaries','Archive metadata inspection','Structured log analysis','Readable string extraction','Declared permission visualization','Defensive investigation notes','File entropy visualization']];let entries=Object.keys(cats).flatMap((c,k)=>names[k].map((title,i)=>({id:k*9+i+1,c,title:title+(k===2?' Report':''),desc:descriptions[k]?.[i]||(k===2?'Fictional defensive incident case study.':'Educational analysis of synthetic observations.'),author:['KuboLab','ArchiveNorth','GreyNode','PixelField','QuietByte','PaperStack'][i%6],role:i===0?'Owner':i%3===0?'Reverse Engineer':'Member',version:k===3?(i<4?'Static':'Dynamic'):k===0?'1.21.11 Fabric':'v1.0',license:k>1?'CC':'MIT',downloads:320+(i*7919+k*1273)%7100,date:Date.now()-(k*9+i+1)*86400000})));let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');const total=()=>entries.reduce((s,e)=>s+e.downloads,0);
+const $=id=>document.getElementById(id),app=$('app'),drawer=$('drawer'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cats={projects:['Projects','#5c8dff','◇'],tools:['Tools','#2de3a0','⚒'],reports:['Reports','#ffb340','◈'],analysis:['Analyses','#c56bff','⌘']};let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');
 const discordInvite = 'https://discord.gg/xbPFykgEX4';
 
 function nav() {
@@ -121,7 +121,23 @@ function reportLoginResult() {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
 }
-function art(e,v=0){let color=cats[e.c][1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${cats[e.c][0].toUpperCase()}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17+v*11)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}<text x="240" y="222" fill="#999" font-size="9" text-anchor="middle">${v?'SYNTHETIC EVENT OVERVIEW':'ARCHIVE DOCUMENTATION'}</text></svg>`}function author(e){return `<div class="row"><span class="avatar">${esc(e.author.slice(0,2))}</span>${esc(e.author)} <span class="badge" style="color:#2de3a0">${e.role}</span></div>`}function card(e){const rating=entryRating(e);return `<article style="--accent:${cats[e.c][1]}"><a href="#/entry/${e.id}"><div class="thumb">${art(e)}</div><div class="body"><small class="accent">${cats[e.c][0].toUpperCase()}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p><span class="badge">${esc(e.version)}</span> <span class="badge">${e.license}</span></p><div class="row foot between"><span>↓ ${fmt(e.downloads)} <span class="card-vote-counts" aria-label="${rating ? fmt(rating.up) : "–"} upvotes, ${rating ? fmt(rating.down) : "–"} downvotes">↑ ${rating ? fmt(rating.up) : "–"} · ↓ ${rating ? fmt(rating.down) : "–"}</span></span><span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+function art(e){let color=cats[e.c][1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${cats[e.c][0].toUpperCase()}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
+function author(e){const name=e.author?.name||'Former member';return `<div class="row"><span class="avatar">${esc(Array.from(name).slice(0,2).join(''))}</span>${esc(name)} ${e.author?`<span class="badge" style="color:#2de3a0">${roleLabel(e.author.role)}</span>`:''}</div>`}
+function voteCounts(rating){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes">${ico('up')} ${up} · ${ico('down')} ${down}</span>`}
+function badges(e){return [e.version,e.license].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join(' ')}
+function card(e){const rating=entryRating(e);return `<article style="--accent:${cats[e.c][1]}"><a href="#/entry/${e.id}"><div class="thumb">${art(e)}</div><div class="body"><small class="accent">${cats[e.c][0].toUpperCase()}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p>${badges(e)}</p><div class="row foot between"><span>↓ ${fmt(e.downloads)} ${voteCounts(rating)}</span><span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+function isAdmin(){return ['owner','administrator'].includes(accountProfile?.role)}
+function toEntry(p){return {id:p.id,c:cats[p.category]?p.category:'projects',title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,url:p.downloadUrl,downloads:p.downloads,date:Date.parse(p.date)}}
+async function loadCatalog(force=false){
+  if(catalogRequest&&!force)return catalogRequest;
+  catalogRequest=(async()=>{
+    const items=await apiGet('catalog');
+    entries=items.map(toEntry);
+    archiveRatings=Object.fromEntries(items.map(p=>[p.id,p.rating]));
+    catalogLoaded=true;
+  })();
+  try{await catalogRequest}catch(error){catalogRequest=null;throw error}
+}
 const PAGE_SIZE = 6;
 const listingStates = new Map();
 let listingRoute = '';
@@ -141,14 +157,22 @@ function updateFilters() {
   listingStates.set(listingRoute, {q:$('q').value, category:$('filter').value, sort:$('sort').value, page:1});
   grid();
 }
+function syncAddButton() {
+  const hero = app.querySelector('.hero');
+  if (!hero) return;
+  const button = hero.querySelector('[data-project-new]');
+  if (isAdmin() && !button) hero.insertAdjacentHTML('beforeend', '<button type="button" class="white add-project" data-project-new>+ Add project</button>');
+  else if (!isAdmin() && button) button.remove();
+}
 function grid() {
+  syncAddButton();
   const state = listingStates.get(listingRoute);
   const query = state.q.trim().toLowerCase();
   const requiredVersion = {static:'Static', dynamic:'Dynamic'}[listingRoute];
   const list = entries.filter(e =>
     (state.category === 'all' || state.category === e.c) &&
     (!requiredVersion || e.version === requiredVersion) &&
-    [e.title,e.desc,e.author].join(' ').toLowerCase().includes(query)
+    [e.title,e.desc,e.author?.name||''].join(' ').toLowerCase().includes(query)
   );
   const sorters = {
     Newest:(a,b) => b.date - a.date,
@@ -161,7 +185,8 @@ function grid() {
   state.page = Math.min(state.page, pages);
   const offset = (state.page - 1) * PAGE_SIZE;
   const visible = list.slice(offset, offset + PAGE_SIZE);
-  $('grid').innerHTML = visible.map(card).join('') || '<p>No matching entries.</p>';
+  $('grid').innerHTML = visible.map(card).join('') ||
+    `<p class="community-empty">${catalogLoaded ? (entries.length ? 'No matching projects.' : 'No projects yet.') : 'Loading projects…'}</p>`;
   $('pageStatus').textContent = visible.length
     ? `Showing ${offset + 1}–${offset + visible.length} of ${list.length} entries. Page ${state.page} of ${pages}.`
     : '';
@@ -194,7 +219,8 @@ function showListing(route) {
   const subtitle = route
     ? 'Browse original community contributions.'
     : 'An independent archive for open-source projects, tools and security research.';
-  app.innerHTML = `<div class="hero"><h1>${title}</h1><p>${subtitle}</p></div>${search()}
+  const addButton = isAdmin() ? '<button type="button" class="white add-project" data-project-new>+ Add project</button>' : '';
+  app.innerHTML = `<div class="hero"><h1>${title}</h1><p>${subtitle}</p>${addButton}</div>${search()}
     <p id="pageStatus" class="sr-only" role="status"></p>
     <div class="grid" id="grid" role="region" aria-label="Archive results" tabindex="-1"></div>
     <div class="pagination" id="pagination" role="navigation" aria-label="Archive pages"></div>`;
@@ -213,8 +239,67 @@ document.addEventListener('click', event => {
 function backArchive() {
   location.hash = returnToListing?.hash || '#/';
 }
-function detail(id, focus){let e=entries.find(e=>e.id===id);if(!e){app.innerHTML='<h2>Entry not found</h2>';return}app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><small style="color:${cats[e.c][1]}">${cats[e.c][0]}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>${voteControls(entryRating(e),'post',id,'Project rating')}</div><div class="panel"><h2>Description</h2><p>${esc(e.desc)}</p><p>Original educational documentation with generated diagrams and synthetic data.</p><h3>Credits</h3><ul><li>${esc(e.author)}</li><li>Kubo Archive</li><li>License: ${e.license}</li></ul></div>${e.c==='reports'?'<div class="panel"><h2>Investigation report</h2><h3>SHA-256 (empty reference file)</h3><code>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code><h3>Behavior summary</h3><p>Synthetic unexpected configuration changes.</p><h3>Fictional indicators</h3><p>telemetry.example.invalid · /training/event.log</p><h3>Recommended removal</h3>'+['Isolate affected system','Preserve logs','Scan using trusted security tools','Restore verified configuration'].map(t=>`<label><input type="checkbox">${t}</label><br>`).join('')+'</div>':''}<div class="panel"><h2>Artifacts</h2><div class="row between"><span>Download analysis files<br><small>1 documentation file</small></span><button class="white" data-download="${id}">↓ Download</button></div><p></p><div class="gallery">${[1,2].map(v=>`<button data-preview="${id}:${v}">${art(e,v)}</button>`).join('')}</div></div>${commentSection(id)}</div>`;mountComments(id, focus)}
-function preview(id,v){$('modalBody').innerHTML=art(entries.find(e=>e.id===id),v);modal.showModal()}function download(id){let e=entries.find(e=>e.id===id),url=URL.createObjectURL(new Blob([e.title+'\n'+e.desc+'\nLicense: '+e.license+'\nFictional educational documentation. No executable files.'],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download='kubo-'+id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);e.downloads++}
+async function detail(id, focus){
+  const signal=activePage.signal;
+  await sessionReady;
+  if(signal.aborted)return;
+  if(!catalogLoaded){
+    app.innerHTML=`<div class="detail">${skeleton(3)}</div>`;
+    try{await loadCatalog()}catch(error){if(!signal.aborted){app.innerHTML='<div class="detail"><div class="panel" id="entryError"></div></div>';pageError($('entryError'),error,route)}return}
+    if(signal.aborted)return;
+  }
+  const e=entries.find(e=>e.id===id);
+  if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
+  let host='';try{host=new URL(e.url).hostname}catch{}
+  const manage=isAdmin()?`<div class="row">${'<button type="button" class="compact-button" data-project-edit="'+e.id+'">Edit</button><button type="button" class="compact-button" data-project-delete="'+e.id+'">Delete</button>'}</div>`:'';
+  app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
+  <div class="panel"><small style="color:${cats[e.c][1]}">${cats[e.c][0]}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>
+    <div class="row between">${voteControls(entryRating(e),'post',id,'Project rating')}${manage}</div></div>
+  <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p>
+    <h3>Details</h3><ul>${e.version?`<li>Version: ${esc(e.version)}</li>`:''}${e.license?`<li>License: ${esc(e.license)}</li>`:''}<li>Added ${new Date(e.date).toLocaleDateString()}</li><li>${fmt(e.downloads)} downloads</li></ul></div>
+  <div class="panel"><h2>Download</h2><div class="row between"><span>External download<br><small>${esc(host)}</small></span><button class="white" data-download="${id}">↓ Download</button></div></div>
+  ${commentSection(id)}</div>`;
+  mountComments(id, focus)}
+async function download(id){
+  const e=entries.find(e=>e.id===id);if(!e)return;
+  const tab=window.open('','_blank');
+  try{
+    const {url}=await apiGet('download',{id});
+    e.downloads++;
+    if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
+  }catch(error){tab?.close();showToast(error.message,true)}
+}
+function projectFields(e={}){
+  const options=Object.keys(cats).map(k=>`<option value="${k}" ${e.c===k?'selected':''}>${cats[k][0]}</option>`).join('');
+  return `<label>Title<input name="title" maxlength="120" required value="${esc(e.title||'')}"></label>
+  <label>Category<select name="category" required>${options}</select></label>
+  <label>Short description<input name="summary" maxlength="200" required value="${esc(e.desc||'')}" placeholder="Shown on the card"></label>
+  <label>Full description<textarea name="text" rows="6" maxlength="5000" required>${esc(e.text||'')}</textarea></label>
+  <label>Version<input name="version" maxlength="40" value="${esc(e.version||'')}" placeholder="e.g. 1.21.11 Fabric"></label>
+  <label>License<input name="license" maxlength="40" value="${esc(e.license||'')}" placeholder="e.g. MIT"></label>
+  <label>Download link<input name="downloadUrl" type="url" maxlength="500" required value="${esc(e.url||'')}" placeholder="https://github.com/…/releases"></label>
+  <p><small>Only share your own projects or ones you have permission to distribute.</small></p>`;
+}
+function projectPayload(form){return Object.fromEntries(['title','category','summary','text','version','license','downloadUrl'].map(k=>[k,form.get(k)||'']))}
+async function newProject(){
+  await sessionReady;if(!isAdmin())return;
+  let retry=null;
+  openAction('Add project',projectFields(),'Publish',form=>{
+    const payload=projectPayload(form),stamp=JSON.stringify(payload);
+    if(retry?.stamp!==stamp)retry={stamp,id:crypto.randomUUID()};
+    return apiWrite('project_create',{...payload,requestId:retry.id});
+  },async result=>{showToast('Project published');await loadCatalog(true).catch(()=>{});location.hash='#/entry/'+result.id});
+}
+function editProject(id){
+  const e=entries.find(e=>e.id===id);if(!e||!isAdmin())return;
+  openAction('Edit project',projectFields(e),'Save',form=>apiWrite('project_update',{id,...projectPayload(form)}),
+    async()=>{showToast('Project saved');await loadCatalog(true).catch(()=>{});route()});
+}
+function deleteProject(id){
+  const e=entries.find(e=>e.id===id);if(!e||!isAdmin())return;
+  openAction('Delete project',`<p>Delete <b>${esc(e.title)}</b>? It will disappear from the catalog.</p>`,'Delete',()=>apiWrite('project_delete',{id}),
+    async()=>{showToast('Project deleted');await loadCatalog(true).catch(()=>{});location.hash='#/'});
+}
 function route() {
   toggleMenu(false);
   leaveCommunityPage();
@@ -240,8 +325,8 @@ const iconPaths={
   moderation:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6ZM9 12l2 2 4-4"/>',
 
   home:'<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
-  up:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
-  down:'<path d="M12 5v14m-6-6 6 6 6-6"/>',
+  up:'<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/>',
+  down:'<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9Z"/>',
   reply:'<path d="m10 6-6 6 6 6M4 12h11a5 5 0 0 1 5 5v2"/>',
   chat:'<path d="M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4Z"/>',discord:'<path d="M5 5l4-1 1 2h4l1-2 4 1 3 12-5 3-2-3H9l-2 3-5-3Z"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/>',settings:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',comment:'<path d="M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4Z"/>',menu:'<path d="M5 7h14M5 12h14M5 17h14"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};
 function ico(k){if(k==='discord')return '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>';return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[k]||iconPaths.comment}</svg>`}
@@ -313,7 +398,9 @@ document.addEventListener('click', event => {
     backArchive();
   } else if (button.dataset.page) goToPage(Number(button.dataset.page));
   else if (button.dataset.download) download(Number(button.dataset.download));
-  else if (button.dataset.preview) preview(...button.dataset.preview.split(':').map(Number));
+  else if (button.hasAttribute('data-project-new')) newProject();
+  else if (button.dataset.projectEdit) editProject(Number(button.dataset.projectEdit));
+  else if (button.dataset.projectDelete) deleteProject(Number(button.dataset.projectDelete));
   else if (button.dataset.t) setTheme(button.dataset.t);
   else if (button.hasAttribute('data-reset-settings')) {
     prefs = {...DEFAULT_PREFS,graphiteDefault:true};

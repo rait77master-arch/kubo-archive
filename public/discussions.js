@@ -16,12 +16,11 @@ async function loadArchiveRatings() {
   const gridNode = $('grid');
   if (!gridNode) return;
   try {
-    const ratings = await apiGet('catalog');
+    await loadCatalog(true);
     if ($('grid') !== gridNode) return;
-    archiveRatings = ratings;
     grid();
   } catch {
-    // Browsing and downloading remain available if online ratings are offline.
+    if ($('grid') === gridNode) gridNode.innerHTML = '<p class="community-empty">Projects could not be loaded. Please try again.</p>';
   }
 }
 
@@ -29,7 +28,7 @@ function voteControls(rating, kind, id, label) {
   return `<div class="vote-controls" role="group" aria-label="${label}">
     ${[1, -1].map(direction => {
       const icon = direction === 1 ? 'up' : 'down';
-      const voteLabel = direction === 1 ? 'Upvote' : 'Downvote';
+      const voteLabel = direction === 1 ? 'Like' : 'Dislike';
       const count = rating ? fmt(rating[icon]) : '–';
       return `<button type="button" class="vote-button" data-vote="${kind}" data-index="${id}" data-direction="${direction}"
         aria-label="${voteLabel} (${count})" aria-pressed="${rating?.selected === direction}" ${rating ? '' : 'disabled'}>
@@ -39,7 +38,7 @@ function voteControls(rating, kind, id, label) {
 }
 
 function updatePostRating(id, rating) {
-  if (id <= 36) archiveRatings[id] = rating;
+  if (entries.some(entry => entry.id === id)) archiveRatings[id] = rating;
   const group = app.querySelector(`.vote-controls:has([data-vote="post"][data-index="${id}"])`);
   if (!group) return;
   for (const button of group.querySelectorAll('button')) {
@@ -47,7 +46,7 @@ function updatePostRating(id, rating) {
     const isUp = direction === 1;
     const count = fmt(isUp ? rating.up : rating.down);
     button.querySelector('[data-vote-count]').textContent = count;
-    button.setAttribute('aria-label',`${isUp ? 'Upvote' : 'Downvote'} (${count})`);
+    button.setAttribute('aria-label',`${isUp ? 'Like' : 'Dislike'} (${count})`);
     button.setAttribute('aria-pressed',String(rating.selected === direction));
     button.disabled = pendingVotes.has('post:' + id);
   }

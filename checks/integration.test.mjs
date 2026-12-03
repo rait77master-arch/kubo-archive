@@ -14,7 +14,8 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     return body;
   };
   const create = (action, payload, credentials) => reply(app.write(action,{ requestId:randomUUID(), ...payload },credentials));
-  let alice, bob, cara, dan, message, comment, org, post;
+  let alice, bob, cara, dan, message, comment, org, post, project;
+  const projectRating = async () => (await reply(app.get('catalog'))).find(item => item.id === project.id).rating;
   await t.test('migrates, denies direct browser roles, preserves catalog', async () => {
     await app.db.exec('set role anon');
     await assert.rejects(app.db.query('select * from public.profiles'), { code:'42501' });
@@ -23,7 +24,7 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await assert.rejects(app.db.query('select * from public.kubo_sessions'), { code:'42501' });
     await assert.rejects(app.db.query("select public.kubo_write(null,'org_create','{}')"), { code:'42501' });
     await app.db.exec('set role service_role');
-    assert.equal(Object.keys(await reply(app.get('catalog'))).length,36);
+    assert.deepEqual(await reply(app.get('catalog')),[]);
     await app.db.exec('reset role');
   });
   await t.test('uses OAuth state, PKCE, identity refresh, expiry and verified sessions', async () => {
@@ -60,6 +61,38 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal(logout.status,200);
     await reply(app.write('message_create',{ text:'test', requestId:randomUUID() },updated),401);
   });
+  await t.test('owner-managed catalog projects with external downloads', async () => {
+    await app.db.query("update public.profiles set role='owner' where id=$1",[cara.profile.id]);
+    const fields = { title:'Kubo HUD', category:'projects', summary:'A clean HUD', text:'Full description',
+      version:'1.21.11 Fabric', license:'MIT', downloadUrl:'https://github.com/example/kubo-hud/releases' };
+    await reply(app.write('project_create',{ ...fields, requestId:randomUUID() },alice),403);
+    await reply(app.write('project_create',{ ...fields, downloadUrl:'http://example.com/x', requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, downloadUrl:'javascript:alert(1)', requestId:randomUUID() },cara),400);
+    await reply(app.write('project_create',{ ...fields, category:'cracked', requestId:randomUUID() },cara),400);
+    const key = randomUUID();
+    project = await reply(app.write('project_create',{ ...fields, requestId:key },cara));
+    assert.deepEqual(await reply(app.write('project_create',{ ...fields, requestId:key },cara)),project);
+    const catalog = await reply(app.get('catalog'));
+    assert.equal(catalog.length,1);
+    assert.equal(catalog[0].author.id,cara.profile.id);
+    assert.equal(catalog[0].downloadUrl,fields.downloadUrl);
+    assert.equal((await reply(app.get('download',{ id:project.id }))).url,fields.downloadUrl);
+    assert.equal((await reply(app.get('catalog')))[0].downloads,1);
+    await reply(app.get('download',{ id:99999 }),404);
+    await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2' },alice),403);
+    await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2', version:'' },cara));
+    const updated = (await reply(app.get('catalog')))[0];
+    assert.equal(updated.title,'Kubo HUD 2');
+    assert.equal(updated.version,'');
+    assert.equal((await reply(app.get('posts',{ id:project.id }))).category,'projects');
+    assert.equal((await reply(app.get('posts'))).length,0);
+    const spare = await reply(app.write('project_create',{ ...fields, title:'Spare', requestId:randomUUID() },cara));
+    await reply(app.write('project_delete',{ id:spare.id },alice),403);
+    await reply(app.write('project_delete',{ id:spare.id },cara));
+    assert.equal((await reply(app.get('catalog'))).length,1);
+    await reply(app.write('project_delete',{ id:spare.id },cara),404);
+    await app.db.query("update public.profiles set role='member' where id=$1",[cara.profile.id]);
+  });
   await t.test('chat, voting, history, 304, author checks and idempotent creates', async () => {
     const key = randomUUID();
     message=await reply(app.write('message_create',{ text:'<img src=x onerror=alert(1)>', requestId:key,
@@ -90,16 +123,16 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal((await reply(app.get('notifications',{count:1},alice))).unread,1);
   });
   await t.test('shared comments, safe replies, reports and catalog votes', async () => {
-    comment=await create('comment_create',{ text:'Top-level comment',postId:1 },alice);
-    const child=await create('comment_create',{ text:'Reply to comment',postId:1,replyTo:comment.id },bob);
-    await reply(app.write('comment_create',{ text:'Wrong parent',postId:2,replyTo:comment.id,requestId:randomUUID() },bob),404);
+    comment=await create('comment_create',{ text:'Top-level comment',postId:project.id },alice);
+    const child=await create('comment_create',{ text:'Reply to comment',postId:project.id,replyTo:comment.id },bob);
+    await reply(app.write('comment_create',{ text:'Wrong parent',postId:project.id+1000,replyTo:comment.id,requestId:randomUUID() },bob),404);
     await reply(app.write('vote',{ kind:'comment',id:comment.id,expected:0,desired:1 },bob));
-    await reply(app.write('vote',{ kind:'post',id:1,expected:0,desired:-1 },bob));
-    const comments=await reply(app.get('comments',{ post:1,sort:'top',focus:child.id },bob));
+    await reply(app.write('vote',{ kind:'post',id:project.id,expected:0,desired:-1 },bob));
+    const comments=await reply(app.get('comments',{ post:project.id,sort:'top',focus:child.id },bob));
     assert.deepEqual(comments.items.map(item=>item.id),[comment.id,child.id]);
     assert.equal(comments.rating.down,1);
     assert.equal(comments.focus.replyTo,comment.id);
-    assert.equal((await reply(app.get('catalog')))[1].down,1);
+    assert.equal((await projectRating()).down,1);
     await reply(app.write('report',{ kind:'comment',id:comment.id,reason:'Needs review' },bob));
     await reply(app.write('report',{ kind:'comment',id:comment.id,reason:'Duplicated' },bob));
     assert.equal((await app.db.query('select count(*) from public.reports')).rows[0].count,1);
@@ -120,7 +153,7 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal(membership.members.length,2);
     await reply(app.write('org_role',{ organizationId:org.id, profileId:bob.profile.id,role:'manager' },alice));
     post=await create('post_create',{ text:'Published as a member',title:'Organization article',organizationId:org.id },bob);
-    assert.ok(post.id>36);
+    assert.ok(post.id>project.id);
     assert.equal((await reply(app.get('posts',{ id:post.id }))).organization.id,org.id);
     await reply(app.write('org_leave',{ organizationId:org.id },alice),409);
     await reply(app.write('org_transfer',{ organizationId:org.id, profileId:bob.profile.id },alice));
@@ -140,7 +173,7 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     const queue=await reply(app.get('moderation',{},bob));
     assert.equal(queue.reports.length,1);
     await reply(app.write('resolve',{ id:queue.reports[0].id,decision:'remove',reason:'Rule violation' },bob));
-    assert.equal((await reply(app.get('comments',{post:1}))).items[0].reply.text,null);
+    assert.equal((await reply(app.get('comments',{post:project.id}))).items[0].reply.text,null);
     assert.equal((await reply(app.get('moderation',{},bob))).reports.length,0);
     await reply(app.write('ban',{ profileId:alice.profile.id,minutes:30,reason:'Cooling off' },bob));
     await reply(app.write('message_create',{ text:'banned',requestId:randomUUID() },alice),403);
@@ -157,7 +190,7 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await app.db.exec(migration);
     assert.equal((await reply(app.get('posts',{id:post.id}))).title,'Organization article');
     assert.equal((await reply(app.get('organizations',{id:org.id}))).owner.id,bob.profile.id);
-    assert.equal((await reply(app.get('catalog')))[1].down,1);
+    assert.equal((await projectRating()).down,1);
     assert.ok((await reply(app.get('moderation',{},bob))).logs.length>=5);
     await reply(app.write('delete',{ kind:'message',id:message.id },alice));
     assert.equal((await reply(app.get('chat',{ known:message.id }))).items.find(item=>item.id===message.id).deleted,true);

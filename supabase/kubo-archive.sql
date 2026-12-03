@@ -750,49 +750,5 @@ begin
   end loop;
 end $$;
 
--- Archive records are stable discussion targets for the existing #/entry/1 through #/entry/36 routes.
-lock table public.posts in share row exclusive mode;
-insert into public.posts(id,archive_id,title,body) values
-  (1,1,'Orbit HUD','Accessible Minecraft HUD'),
-  (2,2,'Slate Renderer','Lightweight rendering components'),
-  (3,3,'Pebble Inventory','Inventory organization mod'),
-  (4,4,'Lumen UI','Desktop interface components'),
-  (5,5,'Atlas Maps','Offline map visualization'),
-  (6,6,'Quiet Chat','Chat accessibility improvements'),
-  (7,7,'Cinder Config','Typed configuration library'),
-  (8,8,'Frost Panels','Responsive desktop layouts'),
-  (9,9,'Moss Resources','Resource pack organization'),
-  (10,10,'Hexscope','Read-only hexadecimal inspection'),
-  (11,11,'Hashline','Local checksum verification'),
-  (12,12,'Packet Ledger','Offline capture summaries'),
-  (13,13,'Jar Lens','Archive metadata inspection'),
-  (14,14,'Logsmith','Structured log analysis'),
-  (15,15,'String Atlas','Readable string extraction'),
-  (16,16,'Permission Map','Declared permission visualization'),
-  (17,17,'Trace Notes','Defensive investigation notes'),
-  (18,18,'Entropy Grid','File entropy visualization'),
-  (19,19,'Glassdrop Report','Fictional defensive incident case study.'),
-  (20,20,'Ashline Report','Fictional defensive incident case study.'),
-  (21,21,'Driftwood Report','Fictional defensive incident case study.'),
-  (22,22,'Grey Finch Report','Fictional defensive incident case study.'),
-  (23,23,'Hollow Paper Report','Fictional defensive incident case study.'),
-  (24,24,'Night Quartz Report','Fictional defensive incident case study.'),
-  (25,25,'Soft Echo Report','Fictional defensive incident case study.'),
-  (26,26,'Copper Leaf Report','Fictional defensive incident case study.'),
-  (27,27,'Silent Moss Report','Fictional defensive incident case study.'),
-  (28,28,'Archive Structure','Educational analysis of synthetic observations.'),
-  (29,29,'Header Anatomy','Educational analysis of synthetic observations.'),
-  (30,30,'String Classification','Educational analysis of synthetic observations.'),
-  (31,31,'Integrity Baselines','Educational analysis of synthetic observations.'),
-  (32,32,'Process Timeline','Educational analysis of synthetic observations.'),
-  (33,33,'Filesystem Events','Educational analysis of synthetic observations.'),
-  (34,34,'Network Observations','Educational analysis of synthetic observations.'),
-  (35,35,'Sandbox Journal','Educational analysis of synthetic observations.'),
-  (36,36,'Behavior Comparison','Educational analysis of synthetic observations.')
-on conflict (id) do nothing;
-select setval(pg_get_serial_sequence('public.posts','id'),greatest(
-  (select last_value from public.posts_id_seq),(select max(id) from public.posts)
-),true);
-
 notify pgrst, 'reload schema';
 commit;

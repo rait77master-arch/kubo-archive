@@ -49,6 +49,31 @@ function secureLogo(value) {
   return url.href;
 }
 
+const projectCategories = ['projects','tools','reports','analysis'];
+
+function downloadLink(value) {
+  const clean = text(value, 'download link', 500);
+  let url;
+  try { url = new URL(clean); } catch { invalid('download link'); }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.') ||
+      url.href.length > 500 || /\s/.test(url.href)) invalid('download link');
+  return url.href;
+}
+
+function projectFields(body) {
+  return {
+    title: text(body.title, 'title', 120),
+    category: choice(body.category, projectCategories, 'category'),
+    summary: text(body.summary, 'short description', 200),
+    text: text(body.text, 'description', 5000),
+    version: text(body.version ?? '', 'version', 40, 0),
+    license: text(body.license ?? '', 'license', 40, 0),
+    downloadUrl: downloadLink(body.downloadUrl)
+  };
+}
+
+const projectActions = new Set(['project_create','project_update','project_delete']);
+
 async function parseBody(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
     throw new HttpError(415, 'JSON is required.');
@@ -78,6 +103,7 @@ async function parseBody(request) {
 function getQuery(action, q, actor) {
   switch (action) {
     case 'catalog': return ['kubo_catalog', { actor }];
+    case 'download': return ['kubo_project_download', { project: id(q.get('id'), 'project ID', false) }];
     case 'chat': {
       const known = q.get('known')?.split(',') || [];
       if (known.length > 100) invalid('chat history');
@@ -162,6 +188,9 @@ function writeQuery(action, body) {
     case 'org_leave': return { organizationId: org() };
     case 'org_role': return { organizationId: org(), profileId: person(), role: choice(body.role, ['manager','member'], 'organization role') };
     case 'org_answer': return { id: target(), accept: choice(body.accept, [true,false], 'answer') };
+    case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
+    case 'project_update': return { id: target(), ...projectFields(body) };
+    case 'project_delete': return { id: target() };
     default: throw new HttpError(404, 'Unknown action.');
   }
 }
@@ -169,8 +198,14 @@ function writeQuery(action, body) {
 const limits = {
   message_create: [12, 'chat'], comment_create: [10, 'comments'], post_create: [4, 'posts'],
   vote: [48, 'votes'], report: [5, 'reports'], org_invite: [8, 'invitations'],
-  org_create: [3, 'org_creation'], read_notifications: [60, 'notifications']
+  org_create: [3, 'org_creation'], read_notifications: [60, 'notifications'],
+  project_create: [10, 'projects'], project_update: [20, 'projects'], project_delete: [20, 'projects']
 };
+
+function clientKey(request) {
+  const address = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+  return 'ip:' + createHash('sha256').update(address).digest('hex').slice(0, 32);
+}
 
 export default {
   async fetch(request) {
@@ -178,10 +213,13 @@ export default {
     const action = url.searchParams.get('action');
     try {
       if (request.method === 'GET') {
-        const profile = action === 'chat' ? null : (await resolveProfile(request)).profile;
+        const profile = ['chat','download'].includes(action) ? null : (await resolveProfile(request)).profile;
         const [name, args] = getQuery(action, url.searchParams, profile?.id ?? null);
         if (action === 'people' && !await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'people', maximum: 24, seconds: 60 })) {
           throw new HttpError(429, 'Too many searches. Please wait a minute.');
+        }
+        if (action === 'download' && !await rpc('kubo_limit', { subject_key: clientKey(request), bucket_key: 'downloads', maximum: 30, seconds: 60 })) {
+          throw new HttpError(429, 'Too many downloads. Please wait a minute.');
         }
         if (action === 'chat') args.token = sessionToken(request)?.hash ?? null;
         const data = await rpc(name, args);
@@ -205,7 +243,8 @@ export default {
         if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key, maximum, seconds: 60 })) {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');
         }
-        return json(await rpc('kubo_write', { actor: profile.id, operation: action, args }));
+        const writer = projectActions.has(action) ? 'kubo_project_write' : 'kubo_write';
+        return json(await rpc(writer, { actor: profile.id, operation: action, args }));
       }
       return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
     } catch (error) {
