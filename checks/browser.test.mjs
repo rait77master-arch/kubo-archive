@@ -119,8 +119,8 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await form.getByRole('combobox',{name:'Filter'}).selectOption('tools');
     await form.getByRole('textbox',{name:'Short description'}).fill('A minimal HUD');
     await form.getByRole('textbox',{name:'Full description'}).fill('Full <b>description</b> text');
-    await form.getByRole('textbox',{name:'Version'}).fill('1.21.11 Fabric');
-    await form.getByRole('textbox',{name:'License'}).fill('MIT');
+    assert.equal(await form.getByRole('textbox',{name:'Version'}).count(),0);
+    assert.equal(await form.getByRole('textbox',{name:'License'}).count(),0);
     await form.getByRole('textbox',{name:'Link name'}).fill('Main');
     await form.getByRole('textbox',{name:'Download link'}).fill('https://downloads.example.org/hud.jar');
     await form.getByRole('button',{name:'+ Add link'}).click();
