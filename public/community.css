@@ -121,3 +121,5 @@ form label.filter-row { display: flex; margin: 8px 0; }
 .filter-row input { width: auto !important; margin: 0 !important; }
 .filter-swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
 .card-vote-counts { display: inline-flex; align-items: center; gap: 4px; }
+.project-author { margin: 12px 0; }
+.project-author > .profile-avatar { width: 28px; height: 28px; flex: 0 0 28px; font-size: 11px; }

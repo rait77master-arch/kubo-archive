@@ -122,12 +122,11 @@ function reportLoginResult() {
   if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
 }
 function art(e){let color=cat(e.c)[1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${esc(cat(e.c)[0].toUpperCase())}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
-function author(e){const name=e.author?.name||'Former member';return `<div class="row"><span class="avatar">${esc(Array.from(name).slice(0,2).join(''))}</span>${esc(name)} ${e.author?`<span class="badge" style="color:#2de3a0">${roleLabel(e.author.role)}</span>`:''}</div>`}
+function author(e,interactive=false){const role=e.author?`<span class="badge" style="color:#2de3a0">${roleLabel(e.author.role)}</span>`:'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
 function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
-function badges(e){return [e.version,e.license].filter(Boolean).map(v=>`<span class="badge">${esc(v)}</span>`).join(' ')}
 function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
 function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:art(e)}
-function card(e){const rating=entryRating(e);return `<article style="--accent:${cat(e.c)[1]}"><a href="#/entry/${e.id}"><div class="thumb">${thumbMarkup(e)}</div><div class="body"><small class="accent">${esc(cat(e.c)[0].toUpperCase())}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p>${badges(e)}</p><div class="row foot between">${voteCounts(rating,e.downloads)}<span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+function card(e){const rating=entryRating(e);return `<article style="--accent:${cat(e.c)[1]}"><a href="#/entry/${e.id}"><div class="thumb">${thumbMarkup(e)}</div><div class="body"><small class="accent">${esc(cat(e.c)[0].toUpperCase())}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<div class="row foot between">${voteCounts(rating,e.downloads)}<span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
 function isAdmin(){return ['owner','administrator'].includes(accountProfile?.role)}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 async function loadCatalog(force=false){
@@ -273,10 +272,9 @@ async function detail(id, focus){
   const links=e.links.map((link,i)=>{let host='';try{host=new URL(link.url).hostname}catch{}return `<div class="row between download-row"><span><b>${esc(link.label)}</b><br><small>${esc(host)}</small></span><button class="white" data-download="${id}" data-link="${i}">↓ Download</button></div>`}).join('');
   app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
   ${gallery}
-  <div class="panel"><small style="color:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>
+  <div class="panel"><small style="color:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</small><h1>${esc(e.title)}</h1>${author(e,true)}
     <div class="row between"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
-  <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p>
-    <h3>Details</h3><ul>${e.version?`<li>Version: ${esc(e.version)}</li>`:''}${e.license?`<li>License: ${esc(e.license)}</li>`:''}<li>Added ${new Date(e.date).toLocaleDateString()}</li></ul></div>
+  <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p></div>
   <div class="panel"><h2>Download</h2>${links}</div>
   ${commentSection(id)}</div>`;
   mountComments(id, focus)}
@@ -303,18 +301,16 @@ function projectFields(e={}){
   <label>Filter<select name="category" required>${options}</select></label>
   <label>Short description<input name="summary" maxlength="200" required value="${esc(e.desc||'')}" placeholder="Shown on the card"></label>
   <label>Full description<textarea name="text" rows="6" maxlength="5000" required>${esc(e.text||'')}</textarea></label>
-  <label>Version<input name="version" maxlength="40" value="${esc(e.version||'')}" placeholder="e.g. 1.21.11 Fabric"></label>
-  <label>License<input name="license" maxlength="40" value="${esc(e.license||'')}" placeholder="e.g. MIT"></label>
   <fieldset class="media-set"><legend>Download links</legend><div data-link-list>${links}</div>
     <button type="button" class="compact-button" data-add-link>+ Add link</button></fieldset>
   <fieldset class="media-set"><legend>Photos</legend><div data-image-list>${(e.images||[]).map(imageRow).join('')}</div>
     <div class="row"><button type="button" class="compact-button" data-add-image>+ Photo by link</button>
     <label class="compact-button upload-button">Upload photo<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload-image hidden></label></div>
-    <small>The first photo is used as the card cover. PNG, JPEG, WebP or GIF up to 4 MB.</small></fieldset>
+</fieldset>
   <p><small>Only share your own projects or ones you have permission to distribute.</small></p>`;
 }
 function projectPayload(form){
-  const payload=Object.fromEntries(['title','category','summary','text','version','license'].map(k=>[k,form.get(k)||'']));
+  const payload=Object.fromEntries(['title','category','summary','text'].map(k=>[k,form.get(k)||'']));
   const labels=form.getAll('link_label'),urls=form.getAll('link_url');
   payload.links=urls.map((url,i)=>({label:(labels[i]||'').trim()||'Download',url:url.trim()})).filter(link=>link.url);
   payload.images=form.getAll('image_url').map(url=>url.trim()).filter(Boolean);
