@@ -1,0 +1,96 @@
+[hidden] { display: none !important; }
+#toastRegion {
+  position: fixed; inset: auto max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) auto;
+  z-index: 20; display: grid; gap: 8px; max-width: min(360px, calc(100vw - 24px)); pointer-events: none;
+}
+.toast { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line2);
+  background: var(--surface2); color: var(--text); box-shadow: 0 8px 22px #0008; animation: appear .2s ease both; overflow-wrap: anywhere; }
+.toast-error { border-color: #e68a91; }
+.notification-button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.notification-button > span { position: absolute; top: -4px; right: -5px; min-width: 17px; min-height: 17px;
+  border-radius: 999px; padding: 1px 4px; background: var(--brand); color: var(--on-brand); font-size: 10px; font-weight: 700; }
+.drawer .drawer-discord .ico { color: #929afe; }
+.drawer { max-height: calc(100dvh - 95px); overflow-y: auto; }
+.community-dialog { max-height: min(85dvh, 700px); width: min(540px, 94%); padding: 20px; }
+dialog[open] { animation: appear .18s ease both; }
+.dialog-header { margin-bottom: 12px; }
+.dialog-header h2 { margin: 0; }
+.dialog-header button { padding: 5px 12px; font-size: 20px; }
+#actionError { border: 1px solid #e68a91; border-radius: 10px; padding: 8px 12px; color: var(--text); }
+#actionFields textarea { resize: vertical; }
+#actionSubmit { margin-top: 12px; }
+.profile-dialog { width: min(500px, 94%); max-height: 86dvh; overflow-y: auto; }
+.profile-summary { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.profile-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.profile-stats div { min-width: 0; padding: 9px 3px; border: 1px solid var(--line2); border-radius: 10px; }
+.profile-stats dt { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.profile-stats dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.profile-organizations, .profile-name { overflow-wrap: anywhere; }
+.profile-actions { justify-content: center; margin-bottom: 12px; }
+.community-page .community-title { margin-bottom: 16px; }
+.community-page h1, .community-record h3, .community-line { overflow-wrap: anywhere; }
+.community-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.community-empty { padding: 10px 0; }
+.community-record h3 { margin: 0; font-size: 21px; }
+.content-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.community-meta { color: var(--muted); gap: 8px 12px; }
+.community-meta time, .community-line time { color: var(--muted); font-size: 11px; }
+.community-line { border-top: 1px solid var(--line2); padding: 10px 0; }
+.community-line p { margin: 8px 0; }
+.compact-button, .comments-heading select { display: inline-flex; align-items: center; justify-content: center; border-radius: 9px;
+  padding: 7px 9px; min-height: 34px; font-size: 12px; }
+.compact-button:disabled { opacity: .6; cursor: wait; }
+.list-more { margin: 8px 0; }
+.person-button { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 1px;
+  border: 0; box-shadow: none; background: none; text-align: start; }
+.person-button > span:not(.profile-avatar) { min-width: 0; overflow-wrap: anywhere; }
+.person-button .profile-avatar, .people-result .profile-avatar { width: 29px; height: 29px; flex: 0 0 29px; font-size: 11px; }
+.person-button:hover { background: none; text-decoration: underline; }
+.organization-logo { display: inline-grid; flex: 0 0 auto; position: relative; width: 42px; height: 42px; place-items: center; overflow: hidden;
+  border-radius: 12px; background: var(--surface2); border: 1px solid var(--line2); }
+.organization-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--surface2); }
+.organization-link { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.organization-link:hover { text-decoration: underline; }
+.organization-link .organization-logo { width: 28px; height: 28px; border-radius: 7px; }
+.org-intro h2 { margin: 0; }
+.org-actions { margin-top: 12px; }
+#actionForm .people-result { display: flex; margin: 8px 0; }
+#actionForm .people-result input { width: auto; display: inline; margin: 0; }
+.people-result input { accent-color: var(--brand); }
+.notification-line.unread { box-shadow: inset 2px 0 var(--brand2); padding-left: 9px; }
+.notifications-summary { margin-bottom: 10px; }
+.notification-line .person-button { color: var(--text); }
+.moderation-reason { padding: 6px 9px; border-radius: 7px; background: var(--surface2); }
+.connection-status { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.connection-status::before { display: inline-block; content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 5px; }
+.connection-status[data-mode="online"]::before { background: #61c9a4; }
+.connection-status[data-mode="offline"]::before { background: #e68a91; }
+.chat-history { text-align: center; }
+.chat-history button { margin-bottom: 6px; }
+#messageItems { position: relative; }
+#chatJump { text-align: right; }
+.discussion-focus { box-shadow: inset 0 0 0 1px var(--brand2); border-radius: 10px; }
+.discussion-item .person-button { align-self: start; }
+.discussion-item .discussion-actions { flex-wrap: wrap; }
+.discussion-item .discussion-actions .compact-button { padding: 4px 7px; min-height: 28px; }
+.discussion-item .compact-button .ico { width: 15px; height: 15px; }
+.discussion-more { margin-top: 10px; }
+.skeleton-list { display: grid; gap: 9px; padding: 8px 0; }
+.skeleton { height: 46px; border-radius: 10px; background: var(--surface2); animation: skeleton-fade 1.45s ease-in-out infinite alternate; }
+.skeleton:nth-child(2n) { width: 88%; }
+@keyframes skeleton-fade { from { opacity: .58; } to { opacity: 1; } }
+@media (max-width: 520px) {
+  .community-dialog { padding: 14px; }
+  .community-page .community-title { gap: 8px; }
+  .chat-route main { width: min(1180px, 98%); }
+  .chat-panel { padding: 8px; }
+  .chat-heading h1 { font-size: clamp(17px, 5vw, 25px); }
+  .comment-meta { gap: 5px; }
+  .comment-meta time { font-size: 10px; }
+  .discussion-item p, .reply-quote { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open], .skeleton, .toast { animation: none; }
+}
+.reply-quote .person-button { padding: 0; font-size: 12px; }
+.reply-quote .person-button .profile-avatar { width: 18px; height: 18px; flex-basis: 18px; font-size: 8px; }

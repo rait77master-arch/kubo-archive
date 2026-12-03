@@ -1,0 +1,345 @@
+const $=id=>document.getElementById(id),app=$('app'),drawer=$('drawer'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cats={projects:['Projects','#5c8dff','◇'],tools:['Tools','#2de3a0','⚒'],reports:['Reports','#ffb340','◈'],analysis:['Analyses','#c56bff','⌘']};const names=[['Orbit HUD','Slate Renderer','Pebble Inventory','Lumen UI','Atlas Maps','Quiet Chat','Cinder Config','Frost Panels','Moss Resources'],['Hexscope','Hashline','Packet Ledger','Jar Lens','Logsmith','String Atlas','Permission Map','Trace Notes','Entropy Grid'],['Glassdrop','Ashline','Driftwood','Grey Finch','Hollow Paper','Night Quartz','Soft Echo','Copper Leaf','Silent Moss'],['Archive Structure','Header Anatomy','String Classification','Integrity Baselines','Process Timeline','Filesystem Events','Network Observations','Sandbox Journal','Behavior Comparison']];const descriptions=[['Accessible Minecraft HUD','Lightweight rendering components','Inventory organization mod','Desktop interface components','Offline map visualization','Chat accessibility improvements','Typed configuration library','Responsive desktop layouts','Resource pack organization'],['Read-only hexadecimal inspection','Local checksum verification','Offline capture summaries','Archive metadata inspection','Structured log analysis','Readable string extraction','Declared permission visualization','Defensive investigation notes','File entropy visualization']];let entries=Object.keys(cats).flatMap((c,k)=>names[k].map((title,i)=>({id:k*9+i+1,c,title:title+(k===2?' Report':''),desc:descriptions[k]?.[i]||(k===2?'Fictional defensive incident case study.':'Educational analysis of synthetic observations.'),author:['KuboLab','ArchiveNorth','GreyNode','PixelField','QuietByte','PaperStack'][i%6],role:i===0?'Owner':i%3===0?'Reverse Engineer':'Member',version:k===3?(i<4?'Static':'Dynamic'):k===0?'1.21.11 Fabric':'v1.0',license:k>1?'CC':'MIT',downloads:320+(i*7919+k*1273)%7100,date:Date.now()-(k*9+i+1)*86400000})));let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');const total=()=>entries.reduce((s,e)=>s+e.downloads,0);
+const discordInvite = 'https://discord.gg/xbPFykgEX4';
+
+function nav() {
+  $('account').innerHTML = accountProfile
+    ? `<button type="button" id="profileButton" class="profile-button" data-profile-id="${esc(accountProfile.id)}" aria-label="Account" aria-haspopup="dialog" aria-controls="profileDialog">${avatarMarkup(accountProfile)}</button>`
+    : '<button type="button" id="loginButton" class="login-button" aria-label="Log in with Discord" data-login>Log in</button>';
+  const pages = [['','Home'],['chat','Chat'],['community','Publications'],['organizations','Organizations'],['settings','Settings']];
+  if (isModerator()) pages.splice(4, 0, ['moderation','Moderation']);
+  drawer.innerHTML = pages.map(([route, label]) => `<a href="#/${route}">${ico(route || 'home')}${label}</a>`).join('') +
+    `<a class="drawer-discord" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')}Discord</a>` +
+    (user ? '' : '<hr><button type="button" data-login>Log in</button>');
+  updateNotificationBadge();
+}
+
+const SESSION_URL = '/api/auth?action=session';
+const DRAFT_KEY = 'kubo-discord-login-draft';
+const AUTH_MESSAGES = {
+  setup: 'Discord login is not configured yet. Check the Production environment variables in Vercel.',
+  cancelled: 'Discord sign-in was cancelled. You can try again when you’re ready.',
+  invalid: 'This sign-in attempt expired or could not be verified. Please try again.',
+  failed: 'Discord could not complete sign-in. Please try again.',
+  database: 'Your Discord account was verified. Online services are unavailable, so sign-in could not be saved.'
+};
+let redirectingToLogin = false;
+let signingOut = false;
+let sessionReady;
+
+function applyProfile(profile, csrf = null) {
+  accountProfile = profile;
+  user = profile?.name || '';
+  csrfToken = csrf;
+  if (!user) {
+    if (profileDialog.open && !$('profileLogout').hidden) profileDialog.close();
+    $('notificationsDialog').close();
+    notificationCount = 0;
+  }
+  nav();
+  updateDiscussionAccount();
+  scheduleNotifications(0);
+}
+
+async function loadSession() {
+  try {
+    const response = await fetch(SESSION_URL, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (response.ok) {
+      const session = await response.json();
+      applyProfile(session.profile, session.csrf);
+    }
+  } catch {
+    // The archive remains available when the session service is offline.
+  }
+}
+
+function showAuthNotice(message) {
+  $('modalBody').innerHTML = `<h2>Discord sign-in</h2><p>${esc(message)}</p>`;
+  if (!modal.open) modal.showModal();
+}
+
+async function login(returnTarget) {
+  if (redirectingToLogin) return;
+  await sessionReady;
+  if (redirectingToLogin) return;
+  if (user) {
+    returnTarget?.focus({preventScroll:true});
+    return;
+  }
+
+  redirectingToLogin = true;
+  const page = location.hash === '#' || !location.hash ? '#/' : location.hash;
+  const form = $('discussionForm');
+  const field = $('discussionText');
+  if (form && (field.value || form.dataset.replyTo)) {
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({page, text:field.value, reply:discussions?.reply || null}));
+    } catch {}
+  }
+  toggleMenu(false);
+  location.assign('/api/auth?' + new URLSearchParams({action:'login',returnTo:page}));
+}
+
+function restoreLoginDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+    sessionStorage.removeItem(DRAFT_KEY);
+    const form = $('discussionForm');
+    if (!form || !draft || draft.page !== (location.hash || '#/')) return;
+    $('discussionText').value = typeof draft.text === 'string' ? draft.text.slice(0, 1000) : '';
+    if (draft.reply) restoreReply(draft.reply);
+  } catch {}
+}
+
+async function logout() {
+  if (signingOut) return;
+  signingOut = true;
+  const button = $('profileLogout');
+  const status = $('profileStatus');
+  button.disabled = true;
+  status.hidden = true;
+  try {
+    const response = await fetch(SESSION_URL, {method:'DELETE', headers:{'X-Kubo-CSRF':csrfToken}, signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error('Logout failed.');
+    toggleMenu(false);
+    applyProfile(null);
+    $('loginButton').focus({preventScroll:true});
+    if (currentPage() === 'moderation') route();
+  } catch {
+    status.textContent = 'Could not log out. Please try again.';
+    status.hidden = false;
+  } finally {
+    button.disabled = false;
+    signingOut = false;
+  }
+}
+
+function reportLoginResult() {
+  const url = new URL(location.href);
+  const result = url.searchParams.get('auth');
+  if (!result) return;
+  url.searchParams.delete('auth');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
+}
+function art(e,v=0){let color=cats[e.c][1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${cats[e.c][0].toUpperCase()}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17+v*11)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}<text x="240" y="222" fill="#999" font-size="9" text-anchor="middle">${v?'SYNTHETIC EVENT OVERVIEW':'ARCHIVE DOCUMENTATION'}</text></svg>`}function author(e){return `<div class="row"><span class="avatar">${esc(e.author.slice(0,2))}</span>${esc(e.author)} <span class="badge" style="color:#2de3a0">${e.role}</span></div>`}function card(e){const rating=entryRating(e);return `<article style="--accent:${cats[e.c][1]}"><a href="#/entry/${e.id}"><div class="thumb">${art(e)}</div><div class="body"><small class="accent">${cats[e.c][0].toUpperCase()}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<p><span class="badge">${esc(e.version)}</span> <span class="badge">${e.license}</span></p><div class="row foot between"><span>↓ ${fmt(e.downloads)} <span class="card-vote-counts" aria-label="${rating ? fmt(rating.up) : "–"} upvotes, ${rating ? fmt(rating.down) : "–"} downvotes">↑ ${rating ? fmt(rating.up) : "–"} · ↓ ${rating ? fmt(rating.down) : "–"}</span></span><span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+const PAGE_SIZE = 6;
+const listingStates = new Map();
+let listingRoute = '';
+let returnToListing = null;
+let previousWasEntry = false;
+
+function search() {
+  return `<div class="search" id="archiveSearch">
+    <div class="searchfield"><span aria-hidden="true">⌕</span><input id="q" type="search" aria-label="Search the archive" placeholder="Search the archive…" ></div>
+    <div class="filters">
+      <label><span aria-hidden="true">◇</span><select id="filter" aria-label="Category"><option value="all">All</option>${Object.keys(cats).map(k => `<option value="${k}">${cats[k][0]}</option>`).join('')}</select></label>
+      <label><span aria-hidden="true">⇅</span><select id="sort" aria-label="Sort by">${['Newest','Oldest','Top','Downloads'].map(s => `<option>${s}</option>`).join('')}</select></label>
+    </div>
+  </div>`;
+}
+function updateFilters() {
+  listingStates.set(listingRoute, {q:$('q').value, category:$('filter').value, sort:$('sort').value, page:1});
+  grid();
+}
+function grid() {
+  const state = listingStates.get(listingRoute);
+  const query = state.q.trim().toLowerCase();
+  const requiredVersion = {static:'Static', dynamic:'Dynamic'}[listingRoute];
+  const list = entries.filter(e =>
+    (state.category === 'all' || state.category === e.c) &&
+    (!requiredVersion || e.version === requiredVersion) &&
+    [e.title,e.desc,e.author].join(' ').toLowerCase().includes(query)
+  );
+  const sorters = {
+    Newest:(a,b) => b.date - a.date,
+    Oldest:(a,b) => a.date - b.date,
+    Top:(a,b) => entryScore(b) - entryScore(a),
+    Downloads:(a,b) => b.downloads - a.downloads
+  };
+  list.sort(sorters[state.sort]);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  state.page = Math.min(state.page, pages);
+  const offset = (state.page - 1) * PAGE_SIZE;
+  const visible = list.slice(offset, offset + PAGE_SIZE);
+  $('grid').innerHTML = visible.map(card).join('') || '<p>No matching entries.</p>';
+  $('pageStatus').textContent = visible.length
+    ? `Showing ${offset + 1}–${offset + visible.length} of ${list.length} entries. Page ${state.page} of ${pages}.`
+    : '';
+  $('pagination').innerHTML = pages > 1
+    ? `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>Prev</button>`
+      + Array.from({length:pages}, (_,index) => {
+        const page = index + 1;
+        return `<button type="button" aria-label="Page ${page}" ${page === state.page ? 'aria-current="page"' : ''} data-page="${page}">${page}</button>`;
+      }).join('')
+      + `<button type="button" data-page="${state.page + 1}" ${state.page === pages ? 'disabled' : ''}>Next</button>`
+    : '';
+}
+function goToPage(page) {
+  const state = listingStates.get(listingRoute);
+  if (page === state.page || page < 1) return;
+  state.page = page;
+  grid();
+  $('grid').focus({preventScroll:true});
+  $('archiveSearch').scrollIntoView({block:'start'});
+}
+function showListing(route) {
+  listingRoute = route;
+  if (!listingStates.has(route)) {
+    const category = cats[route] ? route : ['static','dynamic'].includes(route) ? 'analysis' : 'all';
+    listingStates.set(route, {q:'',category,sort:'Newest',page:1});
+  }
+  const title = route
+    ? cats[route]?.[0] || ({static:'Static Analysis',dynamic:'Dynamic Analysis',all:'All uploads'})[route] || 'Archive'
+    : 'Welcome to Kubo Archive';
+  const subtitle = route
+    ? 'Browse original community contributions.'
+    : 'An independent archive for open-source projects, tools and security research.';
+  app.innerHTML = `<div class="hero"><h1>${title}</h1><p>${subtitle}</p></div>${search()}
+    <p id="pageStatus" class="sr-only" role="status"></p>
+    <div class="grid" id="grid" role="region" aria-label="Archive results" tabindex="-1"></div>
+    <div class="pagination" id="pagination" role="navigation" aria-label="Archive pages"></div>`;
+  const {q, category, sort} = listingStates.get(route);
+  $('q').value = q;
+  $('filter').value = category;
+  $('sort').value = sort;
+  grid();
+  loadArchiveRatings();
+}
+document.addEventListener('click', event => {
+  if (event.target.closest('a[href^="#/entry/"]') && $('q')) {
+    returnToListing = {hash:location.hash || '#/', scroll:window.scrollY};
+  }
+});
+function backArchive() {
+  location.hash = returnToListing?.hash || '#/';
+}
+function detail(id, focus){let e=entries.find(e=>e.id===id);if(!e){app.innerHTML='<h2>Entry not found</h2>';return}app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><small style="color:${cats[e.c][1]}">${cats[e.c][0]}</small><h1>${esc(e.title)}</h1><p>${author(e)}</p>${voteControls(entryRating(e),'post',id,'Project rating')}</div><div class="panel"><h2>Description</h2><p>${esc(e.desc)}</p><p>Original educational documentation with generated diagrams and synthetic data.</p><h3>Credits</h3><ul><li>${esc(e.author)}</li><li>Kubo Archive</li><li>License: ${e.license}</li></ul></div>${e.c==='reports'?'<div class="panel"><h2>Investigation report</h2><h3>SHA-256 (empty reference file)</h3><code>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code><h3>Behavior summary</h3><p>Synthetic unexpected configuration changes.</p><h3>Fictional indicators</h3><p>telemetry.example.invalid · /training/event.log</p><h3>Recommended removal</h3>'+['Isolate affected system','Preserve logs','Scan using trusted security tools','Restore verified configuration'].map(t=>`<label><input type="checkbox">${t}</label><br>`).join('')+'</div>':''}<div class="panel"><h2>Artifacts</h2><div class="row between"><span>Download analysis files<br><small>1 documentation file</small></span><button class="white" data-download="${id}">↓ Download</button></div><p></p><div class="gallery">${[1,2].map(v=>`<button data-preview="${id}:${v}">${art(e,v)}</button>`).join('')}</div></div>${commentSection(id)}</div>`;mountComments(id, focus)}
+function preview(id,v){$('modalBody').innerHTML=art(entries.find(e=>e.id===id),v);modal.showModal()}function download(id){let e=entries.find(e=>e.id===id),url=URL.createObjectURL(new Blob([e.title+'\n'+e.desc+'\nLicense: '+e.license+'\nFictional educational documentation. No executable files.'],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download='kubo-'+id+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);e.downloads++}
+function route() {
+  toggleMenu(false);
+  leaveCommunityPage();
+  const [page,id,focus] = location.hash.replace(/^#\/?/,'').split('/');
+  document.body.classList.toggle('chat-route', page === 'chat');
+  const restoreScroll = previousWasEntry && returnToListing?.hash === (location.hash || '#/');
+  if (page === 'entry') detail(+id, +focus || null);
+  else if (page === 'chat') chat(+id || null);
+  else if (page === 'community') showCommunityPosts();
+  else if (page === 'post') showCommunityPost(+id, +focus || null);
+  else if (page === 'organizations') showOrganizations(id);
+  else if (page === 'moderation') showModeration();
+  else if (page === 'settings') settingsPage();
+  else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;
+  else showListing(page);
+  previousWasEntry = page === 'entry';
+  window.scrollTo(0, restoreScroll ? returnToListing.scroll : 0);
+}
+const iconPaths={
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+  organizations:'<path d="M3 20V9l9-5 9 5v11H3ZM9 20v-7h6v7"/>',
+  community:'<path d="M5 3h10l4 4v14H5ZM8 11h8m-8 4h8"/>',
+  moderation:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6ZM9 12l2 2 4-4"/>',
+
+  home:'<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
+  up:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
+  down:'<path d="M12 5v14m-6-6 6 6 6-6"/>',
+  reply:'<path d="m10 6-6 6 6 6M4 12h11a5 5 0 0 1 5 5v2"/>',
+  chat:'<path d="M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4Z"/>',discord:'<path d="M5 5l4-1 1 2h4l1-2 4 1 3 12-5 3-2-3H9l-2 3-5-3Z"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/>',settings:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',comment:'<path d="M21 11a9 9 0 0 1-9 9H3l2-5a9 9 0 1 1 16-4Z"/>',menu:'<path d="M5 7h14M5 12h14M5 17h14"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'};
+function ico(k){if(k==='discord')return '<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>';return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[k]||iconPaths.comment}</svg>`}
+function toggleMenu(force){let open=typeof force==='boolean'?force:!drawer.classList.contains('open');drawer.classList.toggle('open',open);$('menuToggle').setAttribute('aria-expanded',String(open));$('menuToggle').innerHTML=ico(open?'close':'menu')}
+document.addEventListener('pointerdown',e=>{if(!drawer.contains(e.target)&&!$('menuToggle').contains(e.target)&&!$('account').contains(e.target))toggleMenu(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleMenu(false)});
+document.addEventListener('error', event => {
+  if (event.target.matches?.('img[data-profile-avatar]')) event.target.hidden = true;
+}, true);
+$('closeProfile').addEventListener('click', () => profileDialog.close());
+$('profileLogout').addEventListener('click', logout);
+function loadLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
+function saveLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+
+const SETTINGS_KEY = 'kubo-settings-v1';
+const DEFAULT_THEME = 'graphite';
+const DEFAULT_PREFS = {glow:true,motion:true,compact:false,theme:DEFAULT_THEME};
+const savedPrefs = loadLocal(SETTINGS_KEY, {});
+// The previous version used Kubo as its default and did not track theme selection separately.
+let prefs = {...DEFAULT_PREFS,...savedPrefs};
+if (!savedPrefs.graphiteDefault && prefs.theme === 'kubo') prefs.theme = DEFAULT_THEME;
+prefs.graphiteDefault = true;
+saveLocal(SETTINGS_KEY, prefs);
+
+const THEMES=[
+{id:'kubo',name:'Kubo',bg:'#101433',surface:'#182050',surface2:'#1e2860',brand:'#5b7cff',brand2:'#b45cff',text:'#f4f6ff',muted:'#9fa8e0',on:'#fff'},
+{id:'grape',name:'Grape',bg:'#1a0a2e',surface:'#2a1248',surface2:'#341a5a',brand:'#c04cff',brand2:'#ff4fd8',text:'#fbf3ff',muted:'#c4a3e6',on:'#fff'},
+{id:'ocean',name:'Ocean',bg:'#06172b',surface:'#0c2742',surface2:'#12334f',brand:'#1ea7ff',brand2:'#2ef2c8',text:'#effaff',muted:'#8fc3dd',on:'#03121f'},
+{id:'emerald',name:'Emerald',bg:'#05201a',surface:'#0b2f27',surface2:'#113a31',brand:'#17d98a',brand2:'#c8f230',text:'#f0fff7',muted:'#92cdb5',on:'#04170f'},
+{id:'sunset',name:'Sunset',bg:'#260f10',surface:'#391a1a',surface2:'#452121',brand:'#ff6a3d',brand2:'#ffc233',text:'#fff5ee',muted:'#dba99a',on:'#2a0d05'},
+{id:'rose',name:'Rose',bg:'#270c1f',surface:'#3b1431',surface2:'#491a3c',brand:'#ff4fa3',brand2:'#ff9f6b',text:'#fff0f7',muted:'#e0a3c2',on:'#2b0618'},
+{id:'neon',name:'Neon',bg:'#04060d',surface:'#0c1020',surface2:'#121830',brand:'#00f0ff',brand2:'#ff2bd6',text:'#eefcff',muted:'#7fb3c4',on:'#02131a'},
+{id:'classic',name:'Classic',bg:'#1b1c21',surface:'#23242a',surface2:'#25262c',brand:'#a5a8ff',brand2:'#83aaff',text:'#f5f5f7',muted:'#96979f',on:'#202126'},
+{id:'midnight',name:'Midnight',bg:'#05070f',surface:'#0d1220',surface2:'#131a2e',brand:'#6ea8ff',brand2:'#8a7dff',text:'#eef3ff',muted:'#8d9bc0',on:'#04101f'},
+{id:'crimson',name:'Crimson',bg:'#1c0709',surface:'#2c0d11',surface2:'#38131a',brand:'#ff3b4e',brand2:'#ff8a5c',text:'#fff1f1',muted:'#d49a9f',on:'#fff'},
+{id:'gold',name:'Gold',bg:'#1a1405',surface:'#2a200a',surface2:'#352910',brand:'#ffc83a',brand2:'#ff9a2e',text:'#fffaee',muted:'#d4be85',on:'#231800'},
+{id:'mint',name:'Mint',bg:'#061c1c',surface:'#0c2a2a',surface2:'#123636',brand:'#4df0d6',brand2:'#5cb8ff',text:'#effffd',muted:'#8fcfc6',on:'#03171a'},
+{id:'lavender',name:'Lavender',bg:'#17142b',surface:'#221e3d',surface2:'#2b2650',brand:'#a99bff',brand2:'#ff9bd6',text:'#f6f3ff',muted:'#b3accf',on:'#170f33'},
+{id:'forest',name:'Forest',bg:'#0b1a0d',surface:'#132a16',surface2:'#1a351d',brand:'#7fcf5a',brand2:'#e6c94a',text:'#f1fff2',muted:'#9cc7a0',on:'#06160a'},
+{id:'graphite',name:'Graphite',bg:'#121214',surface:'#1b1b1f',surface2:'#232329',brand:'#e4e4ea',brand2:'#9aa0b5',text:'#f6f6f8',muted:'#a7a7b1',on:'#121214'},
+{id:'cyber',name:'Cyber',bg:'#0e0a1f',surface:'#191233',surface2:'#211844',brand:'#fcee09',brand2:'#ff2a6d',text:'#fffde8',muted:'#b6a9d8',on:'#1a1500'},
+{id:'aurora',name:'Aurora',bg:'#08162a',surface:'#0f2440',surface2:'#16304f',brand:'#3ef0a0',brand2:'#7a6bff',text:'#eefff8',muted:'#8fc2c9',on:'#03150f'},
+{id:'coffee',name:'Coffee',bg:'#1a110c',surface:'#2a1c14',surface2:'#35241a',brand:'#d6a273',brand2:'#f0cf9a',text:'#fbf2e8',muted:'#c4a68b',on:'#20130a'},
+{id:'dracula',name:'Dracula',bg:'#1e1f29',surface:'#282a36',surface2:'#303243',brand:'#bd93f9',brand2:'#ff79c6',text:'#f8f8f2',muted:'#a3a7c7',on:'#1e1f29'},
+{id:'nord',name:'Nord',bg:'#1f2430',surface:'#2a3142',surface2:'#323b4f',brand:'#88c0d0',brand2:'#81a1c1',text:'#eceff4',muted:'#9aa8c0',on:'#1b2230'}];
+function applyTheme(){let t=THEMES.find(x=>x.id===prefs.theme)||THEMES.find(x=>x.id===DEFAULT_THEME),r=document.documentElement.style;document.documentElement.dataset.theme=t.id;['bg','surface','surface2','brand','brand2','text','muted'].forEach(k=>r.setProperty('--'+k,t[k]));r.setProperty('--on-brand',t.on);setIcon(t)}
+function setTheme(id){prefs.theme=id;saveLocal('kubo-settings-v1',prefs);applyTheme();let tr=$('themeTrigger');if(tr)tr.innerHTML=triggerInner();toggleThemes(false);document.querySelectorAll('.theme-card').forEach(b=>{let on=b.dataset.t===id;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)})}
+function themeVars(t){return `--bg:${t.bg};--surface:${t.surface};--surface2:${t.surface2};--brand:${t.brand};--brand2:${t.brand2};--text:${t.text};--muted:${t.muted};--on-brand:${t.on}`}
+function themeCard(t){let on=(prefs.theme||DEFAULT_THEME)===t.id;return `<button type="button" role="radio" aria-checked="${on}" aria-label="${t.name} theme" class="theme-card${on?' on':''}" data-t="${t.id}" style="${themeVars(t)}"><div class="mini"><div class="m-nav"><i class="m-logo"></i><b></b><i class="m-dc"></i></div><div class="m-hero"><span class="m-h1"></span><span class="m-p"></span></div><div class="m-grid">${'<div class="m-card"><i></i><b></b><b></b></div>'.repeat(3)}</div></div><div class="t-row"><span class="t-name">${t.name}</span><span class="t-check">✓</span></div><div class="swatches">${[t.bg,t.surface2,t.brand,t.brand2,t.text].map(c=>`<i style="background:${c}"></i>`).join('')}</div></button>`}
+function applyPrefs(){applyTheme();document.body.classList.toggle('no-glow',!prefs.glow);document.body.classList.toggle('no-motion',!prefs.motion);document.body.classList.toggle('compact-cards',prefs.compact)}
+function setPref(key,value){prefs[key]=value;saveLocal('kubo-settings-v1',prefs);applyPrefs()}
+function settingsPage(){app.innerHTML=`<div class="detail"><p><a href="#/">&larr; Back to archive</a></p><section class="panel"><h2 class="row">${ico('settings')} Settings</h2><p>Personalize your archive experience.</p><div class="setting-block"><b>Theme</b><br><small>Pick a color scheme for the whole archive.</small>${themePicker()}</div>${[['glow','Glow effects','Soft highlights on cards and interface elements.'],['motion','Animations','Smooth transitions and card entrances.'],['compact','Compact cards','Reduce the height of card previews.']].map(([k,t,d])=>`<label class="setting row between"><span><b>${t}</b><br><small>${d}</small></span><input type="checkbox" ${prefs[k]?'checked':''} data-pref="${k}"></label>`).join('')}<button data-reset-settings>Reset settings</button></section></div>`}
+
+const K_PATHS=['M12 0H54Q66 0 66 12V84L21 156Q14 168 4 164Q0 161 0 152V12Q0 0 12 0Z','M71 80L130 5Q138-3 145 5Q148 9 148 14V72Q148 80 140 80Z','M68 92L142 144Q148 148 148 156Q148 166 137 166H80Q68 166 68 154Z'];
+$('kpaths').innerHTML=K_PATHS.map(d=>`<path d="${d}"/>`).join('');
+function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 152 170"><defs><linearGradient id="g" x1="0" y1="0" x2="148" y2="166" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${t.brand}"/><stop offset="1" stop-color="${t.brand2}"/></linearGradient></defs><g fill="url(#g)">${K_PATHS.map(d=>`<path d="${d}"/>`).join('')}</g></svg>`)}
+function triggerInner(){let t=THEMES.find(x=>x.id===(prefs.theme||DEFAULT_THEME))||THEMES.find(x=>x.id===DEFAULT_THEME);return `<span class="row" style="gap:12px"><span class="swatches">${[t.bg,t.surface2,t.brand,t.brand2].map(c=>`<i style="background:${c}"></i>`).join('')}</span><b>${t.name}</b><small>${THEMES.length} themes</small></span><svg class="ico chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`}
+function themePicker(){return `<div class="themepick" id="themepick"><button type="button" class="theme-trigger" id="themeTrigger" aria-haspopup="true" aria-expanded="false">${triggerInner()}</button><div class="theme-pop" id="themePop" role="radiogroup" aria-label="Theme">${THEMES.map(themeCard).join('')}</div></div>`}
+function toggleThemes(force){let p=$('themepick');if(!p)return;let open=typeof force==='boolean'?force:!p.classList.contains('open');p.classList.toggle('open',open);$('themeTrigger').setAttribute('aria-expanded',String(open))}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#themepick'))toggleThemes(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleThemes(false)});
+document.addEventListener('click', event => {
+  const button = event.target.closest('button,a');
+  if (!button) return;
+  if (button.id === 'menuToggle') toggleMenu();
+  else if (button.id === 'themeTrigger') toggleThemes();
+  else if (button.hasAttribute('data-close-dialog')) button.closest('dialog')?.close();
+  else if (button.hasAttribute('data-login')) login();
+  else if (button.hasAttribute('data-back-archive')) {
+    event.preventDefault();
+    backArchive();
+  } else if (button.dataset.page) goToPage(Number(button.dataset.page));
+  else if (button.dataset.download) download(Number(button.dataset.download));
+  else if (button.dataset.preview) preview(...button.dataset.preview.split(':').map(Number));
+  else if (button.dataset.t) setTheme(button.dataset.t);
+  else if (button.hasAttribute('data-reset-settings')) {
+    prefs = {...DEFAULT_PREFS,graphiteDefault:true};
+    saveLocal(SETTINGS_KEY,prefs);
+    applyPrefs();
+    settingsPage();
+  }
+});
+app.addEventListener('input', event => { if (event.target.id === 'q') updateFilters(); });
+app.addEventListener('change', event => {
+  if (['filter','sort'].includes(event.target.id)) updateFilters();
+  if (event.target.dataset.pref) setPref(event.target.dataset.pref,event.target.checked);
+});
+
+function initArchive() {
+  window.addEventListener('hashchange', route);
+  applyPrefs();
+  nav();
+  sessionReady = loadSession();
+  route();
+  restoreLoginDraft();
+  reportLoginResult();
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      redirectingToLogin = false;
+      sessionReady = loadSession();
+    }
+  });
+}

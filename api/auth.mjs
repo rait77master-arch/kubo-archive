@@ -1,58 +1,26 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { rpc, resolveProfile } from '../server/database.mjs';
+import { appOrigin, signingKey, cookie, getCookie, safeEqual, json, redirect,
+  newSession, clearSession, sessionToken, requireCsrf, errorResponse } from '../server/http.mjs';
 
 const DISCORD = 'https://discord.com';
 const API = DISCORD + '/api/v10';
 const CDN = 'https://cdn.discordapp.com';
 const CALLBACK = '/api/auth';
 const OAUTH_COOKIE = '__Host-kubo-oauth';
-const SESSION_COOKIE = '__Host-kubo-session';
 const OAUTH_AGE = 600;
-const SESSION_AGE = 7 * 24 * 3600;
 
 function configuration() {
   const { DISCORD_REDIRECT_URI, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
-  const SESSION_SECRET = process.env.SESSION_SECRET || (DISCORD_CLIENT_SECRET && createHmac('sha256', DISCORD_CLIENT_SECRET).update('kubo-session-v1').digest('hex'));
-  let APP_ORIGIN;
-  try { APP_ORIGIN = new URL(DISCORD_REDIRECT_URI).origin; } catch { return null; }
-  if (!DISCORD_CLIENT_SECRET || !APP_ORIGIN || !/^\d{17,22}$/.test(DISCORD_CLIENT_ID || '') ||
-      !/^[a-f0-9]{64}$/i.test(SESSION_SECRET || '')) return null;
-
-  let app;
-  try {
-    app = new URL(APP_ORIGIN);
-  } catch {
-    return null;
-  }
-  if (DISCORD_REDIRECT_URI !== app.origin + '/api/auth/callback' || app.protocol !== 'https:' || app.username || app.password || app.pathname !== '/' || app.search || app.hash) {
-    return null;
-  }
-  return {
-    origin: app.origin,
-    redirectUri: DISCORD_REDIRECT_URI,
-    clientSecret: DISCORD_CLIENT_SECRET,
-    clientId: DISCORD_CLIENT_ID,
-    signingKey: Buffer.from(SESSION_SECRET, 'hex')
-  };
-}
-
-function browserCookie(name, value, age) {
-  return `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
-}
-
-function getCookie(request, name) {
-  const prefix = name + '=';
-  const cookies = (request.headers.get('Cookie') || '').split(';').map(cookie => cookie.trim());
-  return cookies.find(cookie => cookie.startsWith(prefix))?.slice(prefix.length) || '';
+  const origin = appOrigin();
+  const key = signingKey();
+  if (!origin || !key || !DISCORD_CLIENT_SECRET || !/^\d{17,22}$/.test(DISCORD_CLIENT_ID || '')) return null;
+  return { origin, redirectUri: DISCORD_REDIRECT_URI, clientSecret: DISCORD_CLIENT_SECRET,
+    clientId: DISCORD_CLIENT_ID, signingKey: key };
 }
 
 function signature(name, data, key) {
   return createHmac('sha256', key).update(name + '.' + data).digest('base64url');
-}
-
-function equals(a, b) {
-  const first = Buffer.from(a);
-  const second = Buffer.from(b);
-  return first.length === second.length && timingSafeEqual(first, second);
 }
 
 function signedCookie(name, data, age, key) {
@@ -60,7 +28,7 @@ function signedCookie(name, data, age, key) {
     ...data,
     expires: Math.floor(Date.now() / 1000) + age
   })).toString('base64url');
-  return browserCookie(name, payload + '.' + signature(name, payload, key), age);
+  return cookie(name, payload + '.' + signature(name, payload, key), age);
 }
 
 function readSignedCookie(request, name, key) {
@@ -68,7 +36,7 @@ function readSignedCookie(request, name, key) {
   const parts = /^([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/.exec(value);
   if (!parts) return null;
   const [,payload,mac] = parts;
-  if (!equals(signature(name, payload, key), mac)) return null;
+  if (!safeEqual(signature(name, payload, key), mac)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
     return data.expires > Math.floor(Date.now() / 1000) ? data : null;
@@ -77,29 +45,8 @@ function readSignedCookie(request, name, key) {
   }
 }
 
-function responseHeaders() {
-  return new Headers({
-    'Cache-Control': 'no-store',
-    'Referrer-Policy': 'no-referrer',
-    'X-Content-Type-Options': 'nosniff'
-  });
-}
-
-function redirect(location, cookies = []) {
-  const headers = responseHeaders();
-  headers.set('Location', location);
-  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
-  return new Response(null, { status: 303, headers });
-}
-
-function json(value, status = 200, cookie) {
-  const headers = responseHeaders();
-  if (cookie) headers.append('Set-Cookie', cookie);
-  return Response.json(value, { status, headers });
-}
-
 function archiveRoute(route) {
-  return typeof route === 'string' && /^#\/(?:[a-z][a-z0-9-]*|entry\/\d{1,9})?$/.test(route) ? route : '#/';
+  return typeof route === 'string' && /^#\/(?:[a-z][a-z0-9-]*|(?:entry|post|chat)\/\d{1,10}(?:\/\d{1,10})?|organizations\/[a-f\d-]{36})?$/.test(route) ? route : '#/';
 }
 
 function archivePage(route, error) {
@@ -159,22 +106,22 @@ async function getDiscordProfile(code, verifier, config) {
   });
   if (!profileResponse.ok) throw new Error('Discord profile unavailable.');
   const account = await profileResponse.json();
-  const name = account.global_name || account.username;
-  if (typeof account.id !== 'string' || !/^\d{17,22}$/.test(account.id) || typeof name !== 'string' || !name.trim()) {
-    throw new Error('Incomplete Discord profile.');
-  }
+  if (typeof account.id !== 'string' || !/^\d{17,22}$/.test(account.id) ||
+      typeof account.username !== 'string' || !account.username.trim()) throw new Error('Incomplete Discord profile.');
   return {
     id: account.id,
-    name: name.trim().slice(0, 80),
+    username: Array.from(account.username.trim()).slice(0, 80).join(''),
+    globalName: typeof account.global_name === 'string'
+      ? Array.from(account.global_name.trim()).slice(0, 80).join('') || null : null,
     avatarUrl: discordAvatar(account.id, account.avatar, account.discriminator)
   };
 }
 
 async function finishLogin(request, url, config) {
   const original = readSignedCookie(request, OAUTH_COOKIE, config.signingKey);
-  const clearOAuth = browserCookie(OAUTH_COOKIE, '', 0);
+  const clearOAuth = cookie(OAUTH_COOKIE, '', 0);
   const state = url.searchParams.get('state') || '';
-  if (!original || !equals(original.state, state) || (url.searchParams.has('iss') && url.searchParams.get('iss') !== DISCORD)) {
+  if (!original || !safeEqual(original.state, state) || (url.searchParams.has('iss') && url.searchParams.get('iss') !== DISCORD)) {
     return redirect(archivePage(original?.route, 'invalid'), original ? [] : [clearOAuth]);
   }
   if (url.searchParams.has('error')) return redirect(archivePage(original.route, 'cancelled'), [clearOAuth]);
@@ -182,13 +129,12 @@ async function finishLogin(request, url, config) {
   if (!code || code.length > 1024) return redirect(archivePage(original.route, 'invalid'), [clearOAuth]);
 
   try {
-    const profile = await getDiscordProfile(code, original.verifier, config);
-    return redirect(archivePage(original.route), [
-      clearOAuth,
-      signedCookie(SESSION_COOKIE, { profile }, SESSION_AGE, config.signingKey)
-    ]);
-  } catch {
-    return redirect(archivePage(original.route, 'failed'), [clearOAuth]);
+    const account = await getDiscordProfile(code, original.verifier, config);
+    const session = newSession(config.signingKey);
+    await rpc('kubo_signin', { account, token: session.hash, expires: session.expires });
+    return redirect(archivePage(original.route), [clearOAuth, session.cookie]);
+  } catch (error) {
+    return redirect(archivePage(original.route, error.status === 503 ? 'database' : 'failed'), [clearOAuth]);
   }
 }
 
@@ -199,19 +145,21 @@ export default {
     const config = configuration();
 
     if (action === 'session') {
-      if (request.method === 'GET') {
-        const session = config && readSignedCookie(request, SESSION_COOKIE, config.signingKey);
-        const profile = session?.profile;
-        if (profile && !profile.avatarUrl) profile.avatarUrl = discordAvatar(profile.id);
-        return json({ profile: profile || null });
-      }
-      if (request.method === 'DELETE') {
-        if (!config || url.origin !== config.origin || request.headers.get('Origin') !== config.origin) {
-          return json({ error: 'Origin not allowed.' }, 403);
+      try {
+        if (request.method === 'GET') {
+          const { token, profile } = await resolveProfile(request);
+          return json({ profile, csrf: profile ? token.csrf : null });
         }
-        return json({ profile: null }, 200, browserCookie(SESSION_COOKIE, '', 0));
+        if (request.method === 'DELETE') {
+          const token = sessionToken(request);
+          requireCsrf(request, token);
+          await rpc('kubo_session', { token: token.hash, revoke: true });
+          return json({ profile: null }, 200, { 'Set-Cookie': clearSession() });
+        }
+        return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, DELETE' });
+      } catch (error) {
+        return errorResponse(error);
       }
-      return json({ error: 'Method not allowed.' }, 405);
     }
 
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
