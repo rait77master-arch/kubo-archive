@@ -343,7 +343,7 @@ footer{border-top:1px solid var(--line);padding:24px 0;margin-top:40px}
 .backlink:hover{color:var(--text)}
 :root:not([data-mode="light"]) body:not(.no-glow) article:hover{box-shadow:var(--shadow),0 0 36px -10px color-mix(in srgb,var(--accent,var(--brand)) 55%,transparent)}
 body:not(.no-glow) .white{box-shadow:0 8px 22px -10px color-mix(in srgb,var(--brand) 80%,transparent)}
-body:not(.no-glow) .logo{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--brand) 55%,transparent))}
+body:not(.no-glow) .logo{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--text) 30%,transparent))}
 .no-motion *,.no-motion *::before,.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:550px){
