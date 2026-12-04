@@ -14,7 +14,8 @@ const config = JSON.parse(await readFile(new URL('vercel.json', root)));
 export const migration = await readFile(new URL('supabase/kubo-archive.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/002-projects.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/003-project-media.sql', root), 'utf8') + '\n' +
-  await readFile(new URL('supabase/004-users.sql', root), 'utf8');
+  await readFile(new URL('supabase/004-users.sql', root), 'utf8') + '\n' +
+  await readFile(new URL('supabase/005-roles.sql', root), 'utf8');
 
 export const discordAccounts = {
   alice: { id:'100000000000000001', username:'alice', global_name:'Alice',
@@ -47,6 +48,9 @@ export async function setup() {
     if (target.hostname === 'supabase.example') {
       if (weakNetwork) return Response.json({ code:'PGRST001' },{ status:503 });
       if (options.headers.apikey !== process.env.SUPABASE_SERVICE_ROLE_KEY) return Response.json({}, { status:401 });
+      if (target.pathname.startsWith('/storage/v1/object/upload/sign/project-files/')) {
+        return Response.json({ url:target.pathname.slice('/storage/v1'.length) + '?token=fixture' });
+      }
       if (target.pathname.startsWith('/storage/v1/object/project-images/')) {
         uploads.push({ path:target.pathname, type:options.headers['Content-Type'], size:options.body.length });
         return Response.json({ Key:target.pathname });

@@ -11,7 +11,7 @@ function nav() {
 
 function setActiveTab(page) {
   const tab = page === 'chat' ? 'chat'
-    : ['settings','themes','users','moderation','discord'].includes(page) ? 'settings' : 'home';
+    : ['settings','themes','users','moderation','roles','discord'].includes(page) ? 'settings' : 'home';
   document.querySelectorAll('#tabbar a').forEach(link => {
     const on = link.dataset.tab === tab;
     link.classList.toggle('on', on);
@@ -110,7 +110,7 @@ async function logout() {
     toggleMenu(false);
     applyProfile(null);
     $('loginButton').focus({preventScroll:true});
-    if (['moderation','users','entry','chat'].includes(currentPage())) route();
+    if (['moderation','users','roles','entry','chat'].includes(currentPage())) route();
   } catch {
     status.textContent = 'Could not log out. Please try again.';
     status.hidden = false;
@@ -129,12 +129,12 @@ function reportLoginResult() {
   if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
 }
 function art(e){let color=cat(e.c)[1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${esc(cat(e.c)[0].toUpperCase())}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
-function author(e,interactive=false){const role=e.author?`<span class="badge" style="color:#2de3a0">${roleLabel(e.author.role)}</span>`:'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
+function author(e,interactive=false){const role=e.author?roleBadge(e.author):'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
 function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
 function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
 function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:art(e)}
 function card(e){const rating=entryRating(e);return `<article style="--accent:${cat(e.c)[1]}"><a href="#/entry/${e.id}"><div class="thumb">${thumbMarkup(e)}</div><div class="body"><small class="accent">${esc(cat(e.c)[0].toUpperCase())}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<div class="row foot between">${voteCounts(rating,e.downloads)}<span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
-function isAdmin(){return ['owner','administrator'].includes(accountProfile?.role)}
+function isAdmin(){return can('projects')}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 async function loadCatalog(force=false){
   if(catalogRequest&&!force)return catalogRequest;
@@ -187,8 +187,8 @@ function refreshFilters() {
   markSegment($('layoutSwitch'), 'layout', prefs.layout);
   const row = $('archiveSearch').querySelector('.chip-row');
   const button = row.querySelector('[data-manage-filters]');
-  if (isAdmin() && !button) row.insertAdjacentHTML('beforeend', '<button type="button" class="chip manage-filters" data-manage-filters>Edit filters</button>');
-  else if (!isAdmin() && button) button.remove();
+  if (isOwner() && !button) row.insertAdjacentHTML('beforeend', `<button type="button" class="chip manage-filters" data-manage-filters>${ico('pencil')}Filters</button>`);
+  else if (!isOwner() && button) button.remove();
 }
 function updateFilters(change = {}) {
   const state = listingStates.get(listingRoute);
@@ -200,7 +200,7 @@ function syncAddButton() {
   const hero = app.querySelector('.hero');
   if (!hero) return;
   const button = hero.querySelector('[data-project-new]');
-  if (isAdmin() && !button) hero.insertAdjacentHTML('beforeend', '<button type="button" class="white add-project" data-project-new>+ Add project</button>');
+  if (isAdmin() && !button) hero.insertAdjacentHTML('beforeend', `<button type="button" class="white add-project" data-project-new>${ico('plus')}Add project</button>`);
   else if (!isAdmin() && button) button.remove();
 }
 function grid() {
@@ -259,7 +259,7 @@ function showListing(route) {
   const subtitle = route
     ? 'Browse original community contributions.'
     : 'An independent archive for open-source projects, tools and security research.';
-  const addButton = isAdmin() ? '<button type="button" class="white add-project" data-project-new>+ Add project</button>' : '';
+  const addButton = isAdmin() ? `<button type="button" class="white add-project" data-project-new>${ico('plus')}Add project</button>` : '';
   app.innerHTML = `<div class="hero"><div class="eyebrow"><span class="dot" aria-hidden="true"></span><span id="archiveCount">Archive</span></div><h1>${title}</h1><p>${subtitle}</p>${addButton}</div>${search()}
     <p id="pageStatus" class="sr-only" role="status"></p>
     <div class="grid" id="grid" role="region" aria-label="Archive results" tabindex="-1"></div>
@@ -288,7 +288,7 @@ async function detail(id, focus){
   }
   const e=entries.find(e=>e.id===id);
   if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
-  const manage=isAdmin()?`<div class="row"><button type="button" class="compact-button" data-project-edit="${e.id}">Edit</button><button type="button" class="compact-button" data-project-delete="${e.id}">Delete</button></div>`:'';
+  const manage=isAdmin()?`<div class="row"><button type="button" class="icon-button" data-project-edit="${e.id}" aria-label="Edit project">${ico('pencil')}</button><button type="button" class="icon-button danger" data-project-delete="${e.id}" aria-label="Delete project">${ico('trash')}</button></div>`:'';
   const photos=e.images.map(safeImage).filter(Boolean);
   const gallery=photos.length?`<div class="project-gallery${photos.length===1?' single':''}" role="group" aria-label="Photos">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>`:'';
   const files=e.links.length;
@@ -307,12 +307,15 @@ function openPhoto(index){
   $('modalBody').innerHTML=`<img class="photo-view" src="${esc(src)}" alt="" referrerpolicy="no-referrer">`;modal.showModal();
 }
 function fileType(url){try{const ext=new URL(url).pathname.split('/').pop().split('.').slice(1).pop();return ext&&/^[a-z0-9]{1,5}$/i.test(ext)?ext.toUpperCase():'LINK'}catch{return 'LINK'}}
+function fileSize(n){if(n==null||n==='')return '';n=Number(n);const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return `${n<10&&i?n.toFixed(1):Math.round(n)} ${u[i]}`}
+function storedFile(url){try{return /\/storage\/v1\/object\/public\/project-files\//.test(new URL(url).pathname)}catch{return false}}
+function storedName(url){try{const u=new URL(url);return u.searchParams.get('download')||decodeURIComponent(u.pathname.split('/').pop())}catch{return ''}}
 function openDownloads(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
   if(!accountProfile)return requireLogin('download files');
   $('downloadTitle').textContent=`Download ${e.title}`;
   $('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
-  $('downloadFiles').innerHTML=e.links.map((link,i)=>{let host='';try{host=new URL(link.url).hostname}catch{}
+  $('downloadFiles').innerHTML=e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
     return `<div class="download-file"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span><button type="button" class="white file-get" data-download="${id}" data-link="${i}" aria-label="Download ${esc(link.label)}">${ico('download')}</button></div>`}).join('');
   $('downloadDialog').showModal();
 }
@@ -328,86 +331,205 @@ async function download(id,link=0){
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
   }catch(error){tab?.close();if(error.status===401){$('downloadDialog').close();if(accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
-function linkRow(link={}){return `<div class="row media-row" data-link-row><input name="link_label" maxlength="40" placeholder="Name (e.g. Download, Mirror)" aria-label="Link name" value="${esc(link.label||'')}"><input name="link_url" type="url" maxlength="500" placeholder="https://…" aria-label="Download link" value="${esc(link.url||'')}" required><button type="button" class="compact-button" data-remove-row aria-label="Remove link">×</button></div>`}
-function imageRow(url=''){return `<div class="row media-row" data-image-row><span class="media-thumb">${safeImage(url)?`<img src="${esc(safeImage(url))}" alt="" referrerpolicy="no-referrer">`:''}</span><input name="image_url" type="url" maxlength="500" placeholder="https://… photo link" aria-label="Photo link" value="${esc(url)}"><button type="button" class="compact-button" data-remove-row aria-label="Remove photo">×</button></div>`}
+const MAX_PHOTOS=8,MAX_FILES=10,MAX_FILE=50*1024*1024,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
+function photoTile(url){return `<div class="pf-photo" data-image-row><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}
+function fileRow(link={}){
+  const file=link.size!=null||storedFile(link.url||'');
+  const label=esc(link.label||'Download');
+  return `<div class="pf-file" data-link-row>
+    <span class="file-type${file?'':' is-link'}" aria-hidden="true">${file?esc(fileType(link.url)):ico('link')}</span>
+    <div class="pf-file-main"><input name="link_label" maxlength="40" value="${label}" aria-label="Button name" placeholder="Button name, e.g. Download">
+      ${file?`<small>${esc(storedName(link.url))}${link.size!=null?' · '+fileSize(link.size):''}</small><input type="hidden" name="link_url" value="${esc(link.url)}">`
+        :`<input name="link_url" type="url" maxlength="500" placeholder="https://…" aria-label="Download link" value="${esc(link.url||'')}" required>`}
+      <input type="hidden" name="link_size" value="${link.size??''}"></div>
+    <button type="button" class="icon-button danger" data-remove-row aria-label="Remove">${ico('trash')}</button></div>`;
+}
 function projectFields(e={}){
-  const options=Object.keys(cats).map(k=>`<option value="${esc(k)}" ${e.c===k?'selected':''}>${esc(cats[k][0])}</option>`).join('');
-  const links=(e.links?.length?e.links:[{label:'Download',url:''}]).map(linkRow).join('');
-  return `<label>Title<input name="title" maxlength="120" required value="${esc(e.title||'')}"></label>
-  <label>Filter<select name="category" required>${options}</select></label>
-  <label>Short description<input name="summary" maxlength="200" required value="${esc(e.desc||'')}" placeholder="Shown on the card"></label>
-  <label>Full description<textarea name="text" rows="6" maxlength="5000" required>${esc(e.text||'')}</textarea></label>
-  <fieldset class="media-set"><legend>Download links</legend><div data-link-list>${links}</div>
-    <button type="button" class="compact-button" data-add-link>+ Add link</button></fieldset>
-  <fieldset class="media-set"><legend>Photos</legend><div data-image-list>${(e.images||[]).map(imageRow).join('')}</div>
-    <div class="row"><button type="button" class="compact-button" data-add-image>+ Photo by link</button>
-    <label class="compact-button upload-button">Upload photo<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload-image hidden></label></div>
-</fieldset>
-  <p><small>Only share your own projects or ones you have permission to distribute.</small></p>`;
+  const first=e.c&&cats[e.c]?e.c:Object.keys(cats)[0];
+  const chips=Object.keys(cats).map(k=>`<label class="pf-chip" style="--c:${esc(cats[k][1])}"><input type="radio" name="category" value="${esc(k)}" required ${k===first?'checked':''}><span>${esc(cats[k][0])}</span></label>`).join('');
+  return `<div class="pf">
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">1</span>About</h3>
+    <label>Title<input name="title" maxlength="120" required value="${esc(e.title||'')}" placeholder="Project name"></label>
+    <label>Short description<input name="summary" maxlength="200" required value="${esc(e.desc||'')}" placeholder="One line shown on the card"></label>
+    <label>Full description<textarea name="text" rows="5" maxlength="5000" required placeholder="Features, how to install, changelog…">${esc(e.text||'')}</textarea></label></section>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">2</span>Filter</h3><div class="pf-chips" role="radiogroup" aria-label="Filter">${chips}</div></section>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">3</span>Photos<small>${MAX_PHOTOS} max · the first is the cover</small></h3>
+    <div class="pf-photos" data-image-list>${(e.images||[]).map(photoTile).join('')}<label class="pf-add-photo" data-add-photo>${ico('image')}<span>Add photos</span><input type="file" accept="image/*" multiple data-upload-image hidden></label></div></section>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>upload a file or paste a link</small></h3>
+    <div class="pf-files" data-link-list>${(e.links||[]).map(fileRow).join('')}</div>
+    <div class="pf-add-row"><label class="pf-add">${ico('upload')}<span><b>Upload file</b><small>up to 50 MB</small></span><input type="file" multiple data-upload-file hidden></label>
+      <button type="button" class="pf-add" data-add-link>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></div></section>
+  <p class="pf-note">Only share your own projects or ones you have permission to distribute.</p></div>`;
 }
 function projectPayload(form){
+  if($('actionFields').querySelector('[data-uploading]'))throw new ApiError(400,'Wait for the uploads to finish.');
   const payload=Object.fromEntries(['title','category','summary','text'].map(k=>[k,form.get(k)||'']));
-  const labels=form.getAll('link_label'),urls=form.getAll('link_url');
-  payload.links=urls.map((url,i)=>({label:(labels[i]||'').trim()||'Download',url:url.trim()})).filter(link=>link.url);
+  const labels=form.getAll('link_label'),urls=form.getAll('link_url'),sizes=form.getAll('link_size');
+  payload.links=urls.map((url,i)=>{const link={label:(labels[i]||'').trim()||'Download',url:url.trim()};if(sizes[i]!=='')link.size=Number(sizes[i]);return link}).filter(link=>link.url);
+  if(!payload.links.length)throw new ApiError(400,'Add at least one file or link people can download.');
   payload.images=form.getAll('image_url').map(url=>url.trim()).filter(Boolean);
   return payload;
 }
-$('actionFields').addEventListener('click',event=>{
-  const button=event.target.closest('button');if(!button)return;
-  if(button.hasAttribute('data-add-link')){const list=$('actionFields').querySelector('[data-link-list]');if(list.children.length<10)list.insertAdjacentHTML('beforeend',linkRow());else showToast('Up to 10 links.',true)}
-  else if(button.hasAttribute('data-add-image')){const list=$('actionFields').querySelector('[data-image-list]');if(list.children.length<8){list.insertAdjacentHTML('beforeend',imageRow());list.lastElementChild.querySelector('input').focus()}else showToast('Up to 8 photos.',true)}
-  else if(button.hasAttribute('data-remove-row')){const row=button.closest('[data-link-row],[data-image-row]');if(row.matches('[data-link-row]')&&row.parentElement.children.length===1){row.querySelectorAll('input').forEach(i=>i.value='');return}row.remove()}
-});
-$('actionFields').addEventListener('input',event=>{
-  if(event.target.name!=='image_url')return;
-  const thumb=event.target.closest('[data-image-row]').querySelector('.media-thumb');const src=safeImage(event.target.value.trim());
-  thumb.innerHTML=src?`<img src="${esc(src)}" alt="" referrerpolicy="no-referrer">`:'';
-});
-$('actionFields').addEventListener('change',async event=>{
-  const input=event.target;if(!input.matches('[data-upload-image]')||!input.files[0])return;
-  const list=$('actionFields').querySelector('[data-image-list]');
-  if(list.children.length>=8){showToast('Up to 8 photos.',true);input.value='';return}
-  const file=input.files[0];input.value='';
-  if(file.size>4*1024*1024){showToast('The photo must be 4 MB or smaller.',true);return}
-  const label=input.closest('.upload-button');label.classList.add('busy');label.firstChild.textContent='Uploading…';
+function uploadingRow(name,photo){
+  return photo?`<div class="pf-photo pf-busy" data-uploading><span class="spinner" aria-hidden="true"></span><small>Uploading…</small></div>`
+    :`<div class="pf-file" data-uploading><span class="file-type" aria-hidden="true">${ico('upload')}</span><div class="pf-file-main"><b class="pf-file-name">${esc(name)}</b><span class="progress"><i></i></span></div><small class="pf-percent">0%</small></div>`;
+}
+// Phone photos are often over the 4 MB limit: scale them down in the browser first.
+async function preparePhoto(file){
+  if(file.type==='image/gif')return file;
+  let bitmap;try{bitmap=await createImageBitmap(file)}catch{return file}
+  const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
+  if(scale===1&&file.size<=3.5*1024*1024&&PHOTO_TYPES.includes(file.type)){bitmap.close?.();return file}
+  const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+  const blob=await new Promise(done=>canvas.toBlob(done,'image/webp',.86));
+  if(blob&&blob.type==='image/webp')return blob;
+  return await new Promise(done=>canvas.toBlob(done,'image/jpeg',.86))||file;
+}
+async function uploadPhoto(file,list){
+  const add=list.querySelector('[data-add-photo]');
+  add.insertAdjacentHTML('beforebegin',uploadingRow(file.name,true));
+  const tile=add.previousElementSibling;
+  try{
+    const photo=await preparePhoto(file);
+    if(!PHOTO_TYPES.includes(photo.type))throw new ApiError(415,'Use a PNG, JPEG, WebP or GIF photo.');
+    if(photo.size>4*1024*1024)throw new ApiError(413,'The photo must be 4 MB or smaller.');
+    await sessionReady;
+    const response=await apiFetch(apiUrl('image_upload'),{method:'POST',headers:{'Content-Type':photo.type,'X-Kubo-CSRF':csrfToken},body:photo},60000);
+    const {url}=await responseData(response);
+    tile.outerHTML=photoTile(url);
+  }catch(error){tile.remove();showToast(error.message,true)}
+}
+function sendFile(url,file,progress){
+  return new Promise((resolve,reject)=>{
+    const request=new XMLHttpRequest();
+    request.open('PUT',url);
+    request.setRequestHeader('x-upsert','false');
+    request.upload.onprogress=event=>{if(event.lengthComputable)progress(event.loaded/event.total)};
+    request.onload=()=>request.status>=200&&request.status<300?resolve():reject(new ApiError(request.status,request.status===413?'This file is over the storage size limit.':'The upload failed. Please try again.'));
+    request.onerror=()=>reject(new ApiError(503,'The upload failed. Check your connection.'));
+    const body=new FormData();body.append('cacheControl','3600');body.append('',file);
+    request.send(body);
+  });
+}
+async function uploadFile(file,list){
+  if(file.size>MAX_FILE){showToast(`${file.name} is over 50 MB. Upload it elsewhere and add a link.`,true);return}
+  if(!file.size){showToast(`${file.name} is empty.`,true);return}
+  list.insertAdjacentHTML('beforeend',uploadingRow(file.name,false));
+  const row=list.lastElementChild;
   try{
     await sessionReady;
-    const response=await apiFetch(apiUrl('image_upload'),{method:'POST',headers:{'Content-Type':file.type,'X-Kubo-CSRF':csrfToken},body:file},60000);
-    const {url}=await responseData(response);
-    list.insertAdjacentHTML('beforeend',imageRow(url));
-  }catch(error){showToast(error.message,true)}
-  finally{label.classList.remove('busy');label.firstChild.textContent='Upload photo'}
-});
-function manageFilters(){
-  if(!isAdmin())return;
-  const rows=categoryList.map(c=>`<label class="row filter-row"><input type="checkbox" name="remove" value="${esc(c.slug)}" ${c.count?'disabled':''}><span class="filter-swatch" style="background:${esc(c.color)}"></span><span>${esc(c.name)}</span><small>${c.count?`${c.count} project${c.count===1?'':'s'}`:'empty'}</small></label>`).join('');
-  openAction('Edit filters',`<p><small>Tick a filter to remove it. Filters with projects can be removed after their projects are moved or deleted.</small></p>${rows}
-    <label>New filter<input name="name" maxlength="30" placeholder="e.g. Resource packs"></label>
-    <label>Color<input name="color" type="color" value="#5c8dff"></label>`,'Save',async form=>{
-    for(const slug of form.getAll('remove'))await apiWrite('category_delete',{slug});
-    const name=(form.get('name')||'').trim();
-    if(name)await apiWrite('category_create',{name,color:form.get('color')});
-    if(!name&&!form.getAll('remove').length)throw new ApiError(400,'Add a filter name or tick a filter to remove.');
-  },async()=>{showToast('Filters saved');await loadCatalog(true).catch(()=>{});route()});
+    const ticket=await responseData(await apiFetch(apiUrl('file_upload'),{method:'POST',headers:{'Content-Type':'application/json','X-Kubo-CSRF':csrfToken},body:JSON.stringify({name:file.name,size:file.size})},20000));
+    await sendFile(ticket.uploadUrl,file,share=>{const p=Math.round(share*100);row.querySelector('.progress i').style.width=p+'%';row.querySelector('.pf-percent').textContent=p+'%'});
+    const label=file.name.replace(/\.[^.]{1,8}$/,'').slice(0,40)||'Download';
+    row.outerHTML=fileRow({label,url:ticket.url,size:file.size});
+  }catch(error){row.remove();showToast(error.message,true)}
 }
+$('actionFields').addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  if(button.hasAttribute('data-add-link')){const list=$('actionFields').querySelector('[data-link-list]');if(list.children.length<MAX_FILES){list.insertAdjacentHTML('beforeend',fileRow({label:'Download',url:''}));list.lastElementChild.querySelector('input[name="link_url"]').focus()}else showToast(`Up to ${MAX_FILES} downloads.`,true)}
+  else if(button.hasAttribute('data-remove-row'))button.closest('[data-link-row],[data-image-row]').remove();
+});
+$('actionFields').addEventListener('change',async event=>{
+  const input=event.target;
+  if(input.matches('[data-upload-image]')&&input.files.length){
+    const list=$('actionFields').querySelector('[data-image-list]');const files=[...input.files];input.value='';
+    const room=MAX_PHOTOS-list.querySelectorAll('[data-image-row],[data-uploading]').length;
+    if(files.length>room)showToast(`Up to ${MAX_PHOTOS} photos.`,true);
+    for(const file of files.slice(0,Math.max(0,room)))await uploadPhoto(file,list);
+  }else if(input.matches('[data-upload-file]')&&input.files.length){
+    const list=$('actionFields').querySelector('[data-link-list]');const files=[...input.files];input.value='';
+    const room=MAX_FILES-list.children.length;
+    if(files.length>room)showToast(`Up to ${MAX_FILES} downloads.`,true);
+    await Promise.all(files.slice(0,Math.max(0,room)).map(file=>uploadFile(file,list)));
+  }
+});
+
+// ---- filters (owner only): pencil to rename, bin to delete ----
+function filterRow(c){
+  const name=esc(c.name);
+  return `<div class="flt-row" data-filter-row="${esc(c.slug)}"><span class="flt-swatch" style="background:${esc(c.color)}"></span>
+    <span class="flt-name"><b>${name}</b><small>${c.count?`${c.count} project${c.count===1?'':'s'}`:'Empty'}</small></span>
+    <button type="button" class="icon-button" data-filter-edit="${esc(c.slug)}" aria-label="Edit ${name}">${ico('pencil')}</button>
+    <button type="button" class="icon-button danger" data-filter-delete="${esc(c.slug)}" aria-label="Delete ${name}" ${c.count?'disabled title="Move or delete its projects first"':''}>${ico('trash')}</button></div>`;
+}
+function filterEditRow(c){
+  return `<div class="flt-row editing" data-filter-row="${esc(c.slug)}"><input type="color" class="flt-color" value="${esc(c.color)}" aria-label="Color">
+    <input class="flt-input" maxlength="30" value="${esc(c.name)}" aria-label="Filter name" data-filter-input>
+    <button type="button" class="icon-button ok" data-filter-save="${esc(c.slug)}" aria-label="Save">${ico('check')}</button>
+    <button type="button" class="icon-button" data-filter-cancel aria-label="Cancel">${ico('close')}</button></div>`;
+}
+function filterConfirmRow(c){
+  return `<div class="flt-row confirming" data-filter-row="${esc(c.slug)}"><span class="flt-swatch" style="background:${esc(c.color)}"></span>
+    <span class="flt-name"><b>Delete “${esc(c.name)}”?</b></span>
+    <button type="button" class="pill-button danger fill" data-filter-confirm="${esc(c.slug)}">Delete</button>
+    <button type="button" class="pill-button" data-filter-cancel>Cancel</button></div>`;
+}
+function renderFilterRows(){const list=$('filterRows');if(list)list.innerHTML=categoryList.map(filterRow).join('')||'<p class="community-empty">No filters yet.</p>'}
+async function filtersChanged(message){
+  showToast(message);
+  await loadCatalog(true).catch(()=>{});
+  renderFilterRows();
+  if($('grid'))refreshFilters(),grid();
+}
+async function filterAction(button,run,message){
+  button.disabled=true;
+  try{await run();await filtersChanged(message)}
+  catch(error){button.disabled=false;reportActionError(error)}
+}
+function manageFilters(){
+  if(!isOwner())return;
+  openAction('Filters',`<p class="action-note">Filters group projects on Home. A filter can be deleted once it is empty.</p>
+    <div class="flt-list" id="filterRows"></div>
+    <div class="flt-new"><div class="field-label">New filter</div><input name="name" maxlength="30" placeholder="e.g. Resource packs" aria-label="New filter name">${colorPicker('#5c8dff')}</div>`,
+    'Add filter',async form=>{
+      const name=(form.get('name')||'').trim();
+      if(!name)throw new ApiError(400,'Type a name for the new filter.');
+      await apiWrite('category_create',{name,color:form.get('color')});
+      $('actionForm').querySelector('[name="name"]').value='';
+      await filtersChanged('Filter added');
+    },null,{keepOpen:true});
+  renderFilterRows();
+}
+$('actionFields').addEventListener('click',event=>{
+  const button=event.target.closest('button');if(!button)return;
+  const find=slug=>categoryList.find(c=>c.slug===slug);
+  const swap=(slug,markup)=>{const row=$('actionFields').querySelector(`[data-filter-row="${CSS.escape(slug)}"]`);if(row)row.outerHTML=markup};
+  if(button.dataset.filterEdit){renderFilterRows();swap(button.dataset.filterEdit,filterEditRow(find(button.dataset.filterEdit)));$('actionFields').querySelector('[data-filter-input]')?.focus()}
+  else if(button.dataset.filterDelete){renderFilterRows();swap(button.dataset.filterDelete,filterConfirmRow(find(button.dataset.filterDelete)))}
+  else if(button.hasAttribute('data-filter-cancel'))renderFilterRows();
+  else if(button.dataset.filterConfirm){const slug=button.dataset.filterConfirm;filterAction(button,()=>apiWrite('category_delete',{slug}),'Filter deleted')}
+  else if(button.dataset.filterSave)saveFilter(button);
+});
+function saveFilter(button){
+  const row=button.closest('[data-filter-row]');const slug=row.dataset.filterRow;
+  const name=row.querySelector('[data-filter-input]').value.trim();
+  if(!name){showToast('The filter needs a name.',true);return}
+  filterAction(button,()=>apiWrite('category_update',{slug,name,color:row.querySelector('.flt-color').value}),'Filter saved');
+}
+$('actionFields').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target.matches('[data-filter-input]')){event.preventDefault();saveFilter(event.target.closest('[data-filter-row]').querySelector('[data-filter-save]'))}
+  else if(event.key==='Escape'&&event.target.matches('[data-filter-input]')){event.preventDefault();event.stopPropagation();renderFilterRows()}
+});
 async function newProject(){
   await sessionReady;if(!isAdmin())return;
   let retry=null;
-  openAction('Add project',projectFields(),'Publish',form=>{
+  if(!Object.keys(cats).length){try{await loadCatalog(true)}catch(error){showToast(error.message,true);return}}
+  openAction('Add project',projectFields(),'Publish project',form=>{
     const payload=projectPayload(form),stamp=JSON.stringify(payload);
     if(retry?.stamp!==stamp)retry={stamp,id:crypto.randomUUID()};
     return apiWrite('project_create',{...payload,requestId:retry.id});
-  },async result=>{showToast('Project published');await loadCatalog(true).catch(()=>{});location.hash='#/entry/'+result.id});
+  },async result=>{showToast('Project published');await loadCatalog(true).catch(()=>{});location.hash='#/entry/'+result.id},{wide:true});
 }
 function editProject(id){
   const e=entries.find(e=>e.id===id);if(!e||!isAdmin())return;
-  openAction('Edit project',projectFields(e),'Save',form=>apiWrite('project_update',{id,...projectPayload(form)}),
-    async()=>{showToast('Project saved');await loadCatalog(true).catch(()=>{});route()});
+  openAction('Edit project',projectFields(e),'Save changes',form=>apiWrite('project_update',{id,...projectPayload(form)}),
+    async()=>{showToast('Project saved');await loadCatalog(true).catch(()=>{});route()},{wide:true});
 }
 function deleteProject(id){
   const e=entries.find(e=>e.id===id);if(!e||!isAdmin())return;
-  openAction('Delete project',`<p>Delete <b>${esc(e.title)}</b>? It will disappear from the catalog.</p>`,'Delete',()=>apiWrite('project_delete',{id}),
-    async()=>{showToast('Project deleted');await loadCatalog(true).catch(()=>{});location.hash='#/'});
+  openAction('Delete project',`<p>Delete <b>${esc(e.title)}</b>? It will disappear from the catalog.</p>`,'Delete project',()=>apiWrite('project_delete',{id}),
+    async()=>{showToast('Project deleted');await loadCatalog(true).catch(()=>{});location.hash='#/'},{danger:true});
 }
 function route() {
   toggleMenu(false);
@@ -422,6 +544,7 @@ function route() {
   else if (['community','post','organizations'].includes(page)) { location.replace('#/'); return; }
   else if (page === 'users') showUsers();
   else if (page === 'moderation') showModeration();
+  else if (page === 'roles') showRoles();
   else if (page === 'settings') settingsPage();
   else if (page === 'themes') themesPage();
   else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;
@@ -434,6 +557,24 @@ const iconPaths={
   organizations:'<path d="M3 20V9l9-5 9 5v11H3ZM9 20v-7h6v7"/>',
   community:'<path d="M5 3h10l4 4v14H5ZM8 11h8m-8 4h8"/>',
   moderation:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6ZM9 12l2 2 4-4"/>',
+  pencil:'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  upload:'<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+  link:'<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
+  tag:'<path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  ban:'<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+  arrowUp:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+  arrowDown:'<path d="M12 5v14M6 13l6 6 6-6"/>',
+  message:'<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  logout:'<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.8 3 2.6 3.5 5.2"/>',
 
   home:'<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
@@ -561,11 +702,12 @@ function navRow(href,icon,title,description,external=false){
 function settingsPage(){
   const p=accountProfile,t=currentTheme(),pal=palette(t);
   const account=p
-    ?`<div class="settings-account">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><small>${esc(roleLabel(p.role))}</small></span><button type="button" class="compact-button" data-profile-id="${esc(p.id)}">Profile</button></div>`
+    ?`<div class="settings-account">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><span>${roleBadge(p)}</span></span><button type="button" class="pill-button" data-profile-id="${esc(p.id)}">${ico('user')}<span>Profile</span></button></div>`
     :`<div class="settings-account"><span class="profile-avatar">${ico('user')}</span><span class="grow"><b>Not logged in</b><small>Log in to chat, comment, vote and download</small></span></div><button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
   const community=[
-    isModerator()?navRow('#/users','users','Users','Everyone who registered, roles and bans'):'',
-    isModerator()?navRow('#/moderation','moderation','Moderation','Reports, bans and the log'):'',
+    can('users')?navRow('#/users','users','Users','Everyone who registered, roles and bans'):'',
+    can('reports')?navRow('#/moderation','moderation','Moderation','Reports, bans and the log'):'',
+    isOwner()?navRow('#/roles','key','Roles','Create roles and choose what they can do'):'',
     navRow(discordInvite,'discord','Discord server','Join the Kubo Archive community',true)
   ].join('');
   app.innerHTML=`<div class="detail settings-page"><h1>Settings</h1>

@@ -203,6 +203,48 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await reply(app.write('set_role',{ profileId:bob.profile.id,role:'moderator',reason:'x' },dan),403);
     await app.db.query("update public.profiles set role='member' where id=$1",[dan.profile.id]);
   });
+  await t.test('custom roles, permissions, owner-only filters and file uploads', async () => {
+    await app.db.query("update public.profiles set role='owner' where id=$1",[cara.profile.id]);
+    const owner=(await app.signIn('cara')).profile;
+    assert.ok(owner.permissions.includes('filters'));
+    assert.equal(owner.roleName,'Owner');
+    await reply(app.get('roles',{},alice),403);
+    await reply(app.write('role_create',{ name:'Uploader', color:'#123456', permissions:['projects'] },alice),403);
+    await reply(app.write('role_create',{ name:'Bad', color:'#123456', permissions:['everything'] },cara),400);
+    const uploader=await reply(app.write('role_create',{ name:'Uploader', color:'#123456', permissions:['projects'] },cara));
+    await reply(app.write('role_create',{ name:'uploader', color:'#123456', permissions:[] },cara),409);
+    let roles=await reply(app.get('roles',{},cara));
+    assert.deepEqual(roles.map(r=>r.key),['owner','administrator','moderator',uploader.key,'member']);
+    await reply(app.write('role_move',{ key:uploader.key, direction:'up' },cara));
+    roles=await reply(app.get('roles',{},cara));
+    assert.deepEqual(roles.map(r=>r.key),['owner','administrator',uploader.key,'moderator','member']);
+    await reply(app.write('role_update',{ key:'owner', name:'Boss', color:'#123456', permissions:[] },cara),403);
+    await reply(app.write('set_role',{ profileId:dan.profile.id, role:'owner', reason:'x' },cara),403);
+    await reply(app.write('set_role',{ profileId:dan.profile.id, role:uploader.key, reason:'Uploads' },cara));
+    const fresh=(await app.signIn('dan')).profile;
+    assert.deepEqual(fresh.permissions,['projects']);
+    assert.equal(fresh.roleName,'Uploader');
+    const danNew={ ...dan, ...(await app.signIn('dan')) };
+    await reply(app.get('users',{},danNew),403);
+    await reply(app.write('category_create',{ name:'Nope', color:'#ff0000' },danNew),403);
+    await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },danNew),403);
+    await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },cara));
+    assert.equal((await reply(app.get('catalog'))).categories.find(c=>c.slug==='tools').name,'Utilities');
+    const ticket=await reply(app.write('file_upload',{ name:'My Mod (1.20).jar', size:1024 },danNew));
+    assert.match(ticket.uploadUrl,/upload\/sign\/project-files\/.+My-Mod-1\.20-\.jar\?token=fixture$/);
+    assert.match(ticket.url,/object\/public\/project-files\/.+\?download=My-Mod-1\.20-\.jar$/);
+    await reply(app.write('file_upload',{ name:'big.zip', size:60*1024*1024 },danNew),413);
+    await reply(app.write('file_upload',{ name:'x.zip', size:10 },alice),403);
+    const made=await create('project_create',{ title:'Upload', category:'tools', summary:'s', text:'t',
+      links:[{ label:'Jar', url:ticket.url, size:1024 }], images:[] },danNew);
+    assert.equal((await projects()).find(p=>p.id===made.id).links[0].size,1024);
+    await reply(app.write('project_delete',{ id:made.id },danNew));
+    await reply(app.write('role_update',{ key:uploader.key, name:'Uploader', color:'#123456', permissions:[] },cara));
+    await reply(app.write('project_create',{ title:'No', category:'tools', summary:'s', text:'t', links:[{ label:'x', url:ticket.url }], images:[], requestId:randomUUID() },danNew),403);
+    await reply(app.write('role_delete',{ key:uploader.key },cara));
+    assert.equal((await reply(app.get('profile',{ id:dan.profile.id }))).role,'member');
+    await reply(app.write('role_delete',{ key:'member' },cara),403);
+  });
   await t.test('role hierarchy, queue, content removal, ban, unban, rate limit and rerun', async () => {
     await app.db.query("update public.profiles set role='owner' where id=$1",[cara.profile.id]);
     await reply(app.write('set_role',{ profileId:bob.profile.id,role:'moderator',reason:'Community staffing' },alice),403);

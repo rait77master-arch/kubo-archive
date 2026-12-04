@@ -320,7 +320,7 @@ function discussionItem(state, item) {
     ${item.deleted ? '<span class="avatar" aria-hidden="true">·</span>' : personButton(item.author, false)}
     <div>
       <div class="comment-meta"><b>${esc(item.deleted ? 'Removed message' : author)}</b>
-        ${item.author && !item.deleted ? `<span class="badge comment-role">${esc(roleLabel(item.author.role))}</span>` : ''}
+        ${item.author && !item.deleted ? `${roleBadge(item.author, 'comment-role')}` : ''}
         ${timeMarkup(item.date)} ${item.editedAt && !item.deleted ? '<small>edited</small>' : ''}
       </div>
       ${item.deleted ? '' : `${quote}<p>${esc(item.text)}</p>
@@ -328,7 +328,7 @@ function discussionItem(state, item) {
           ${voteControls(item.rating, kind, item.id, kind === 'message' ? 'Message rating' : 'Comment rating')}
           ${action('reply', 'Reply to ' + author, ico('reply'))}
           ${own ? action('edit', 'Edit') + action('delete', 'Delete') : accountProfile ? action('report', 'Report') : ''}
-          ${!own && isModerator() ? action('moderate', 'Remove') : ''}
+          ${!own && can('content') ? action('moderate', 'Remove') : ''}
         </div>`}
     </div>
   </div>`;
