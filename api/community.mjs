@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
+import { rpc, resolveProfile, uploadImage, signedFileUpload } from '../server/database.mjs';
 import { HttpError, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,7 +53,12 @@ function list(value, field, max) {
 function projectFields(body) {
   const links = list(body.links, 'download links', 10).map(link => {
     if (!link || typeof link !== 'object') invalid('download link');
-    return { label: text(link.label || 'Download', 'link name', 40), url: httpsLink(link.url, 'download link') };
+    const clean = { label: text(link.label || 'Download', 'link name', 40), url: httpsLink(link.url, 'download link') };
+    if (link.size !== undefined && link.size !== null) {
+      if (!Number.isInteger(link.size) || link.size < 0 || link.size > 53687091200) invalid('file size');
+      clean.size = link.size;
+    }
+    return clean;
   });
   if (!links.length) invalid('download links');
   return {
@@ -105,7 +110,33 @@ async function readImage(request) {
   return { bytes, type, extension };
 }
 
-const projectActions = new Set(['project_create','project_update','project_delete','category_create','category_delete']);
+const projectActions = new Set(['project_create','project_update','project_delete','category_create','category_update','category_delete']);
+const roleActions = new Set(['role_create','role_update','role_delete','role_move']);
+const PERMISSIONS = ['users','reports','content','ban','roles','projects'];
+const ROLE_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const MAX_FILE = 50 * 1024 * 1024;
+
+function color(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : invalid('color');
+}
+
+function roleKey(value) {
+  if (typeof value !== 'string' || !ROLE_KEY.test(value)) invalid('role');
+  return value;
+}
+
+function roleFields(body) {
+  const permissions = list(body.permissions ?? [], 'permissions', PERMISSIONS.length)
+    .map(item => choice(item, PERMISSIONS, 'permission'));
+  return { name: text(body.name, 'role name', 30), color: color(body.color), permissions: [...new Set(permissions)] };
+}
+
+// Keeps a readable, URL-safe file name; the random folder keeps uploads apart.
+function storedFileName(name) {
+  const clean = String(name).normalize('NFKD').replace(/[^\w.\-]+/g, '-').replace(/-{2,}/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '').slice(-80);
+  return clean && /[a-z0-9]/i.test(clean) ? clean : 'file';
+}
 
 async function parseBody(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
@@ -157,6 +188,10 @@ function getQuery(action, q, actor) {
         anchor: id(q.get('before')), skip_count, focus_id: id(q.get('focus')) }];
     }
     case 'profile': return ['kubo_find_profile', { person: uuid(q.get('id'), 'profile ID', false) }];
+    case 'roles': {
+      if (!actor) throw new HttpError(401, 'Sign in to continue.');
+      return ['kubo_roles', { actor }];
+    }
     case 'users': {
       if (!actor) throw new HttpError(401, 'Sign in to continue.');
       const before = q.get('before');
@@ -206,7 +241,11 @@ function writeQuery(action, body) {
       return args;
     }
     case 'unban': return { profileId: person(), reason: reason() };
-    case 'set_role': return { profileId: person(), role: choice(body.role, ['administrator','moderator','member'], 'role'), reason: reason() };
+    case 'set_role': return { profileId: person(), role: roleKey(body.role), reason: reason() };
+    case 'role_create': return { key: 'r-' + randomBytes(5).toString('hex'), ...roleFields(body) };
+    case 'role_update': return { key: roleKey(body.key), ...roleFields(body) };
+    case 'role_delete': return { key: roleKey(body.key) };
+    case 'role_move': return { key: roleKey(body.key), direction: choice(body.direction, ['up','down'], 'direction') };
     case 'read_notifications':
       return body.id ? { id: target() } : { through: id(body.through, 'notification ID', false) };
     case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
@@ -214,8 +253,11 @@ function writeQuery(action, body) {
     case 'project_delete': return { id: target() };
     case 'category_create': {
       const name = text(body.name, 'filter name', 30);
-      const color = typeof body.color === 'string' && /^#[0-9a-f]{6}$/i.test(body.color) ? body.color.toLowerCase() : invalid('color');
-      return { name, color, slug: categorySlug(name) };
+      return { name, color: color(body.color), slug: categorySlug(name) };
+    }
+    case 'category_update': {
+      if (typeof body.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,29}$/.test(body.slug)) invalid('filter');
+      return { slug: body.slug, name: text(body.name, 'filter name', 30), color: color(body.color) };
     }
     case 'category_delete': {
       if (typeof body.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,29}$/.test(body.slug)) invalid('filter');
@@ -229,7 +271,8 @@ const limits = {
   message_create: [12, 'chat'], comment_create: [10, 'comments'],
   vote: [48, 'votes'], report: [5, 'reports'], read_notifications: [60, 'notifications'],
   project_create: [10, 'project_create'], project_update: [30, 'project_edit'], project_delete: [30, 'project_edit'],
-  category_create: [20, 'categories'], category_delete: [20, 'categories']
+  category_create: [20, 'categories'], category_update: [30, 'categories'], category_delete: [20, 'categories'],
+  role_create: [20, 'roles'], role_update: [40, 'roles'], role_delete: [20, 'roles'], role_move: [60, 'roles']
 };
 
 export default {
@@ -265,13 +308,31 @@ export default {
         requireCsrf(request, sessionToken(request));
         const { profile } = await resolveProfile(request);
         if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
-        if (!['owner','administrator'].includes(profile.role)) throw new HttpError(403, 'Only site owners and administrators can upload photos.');
+        if (!await rpc('kubo_can', { actor: profile.id, permission: 'projects' })) throw new HttpError(403, 'Your role does not allow uploading photos.');
         if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'uploads', maximum: 20, seconds: 60 })) {
           throw new HttpError(429, 'Too many uploads. Please wait a minute.');
         }
         const image = await readImage(request);
         const name = new Date().toISOString().slice(0, 7) + '/' + randomBytes(16).toString('hex') + '.' + image.extension;
         return json({ url: await uploadImage(name, image.type, image.bytes) });
+      }
+      if (request.method === 'POST' && action === 'file_upload') {
+        // Download files go straight from the browser to storage through a one-time signed URL,
+        // so large files never pass through the Vercel function.
+        requireCsrf(request, sessionToken(request));
+        const body = await parseBody(request);
+        const name = text(body.name, 'file name', 200);
+        if (!Number.isInteger(body.size) || body.size < 1) invalid('file size');
+        if (body.size > MAX_FILE) throw new HttpError(413, 'Files must be 50 MB or smaller. Use a link for bigger files.');
+        const { profile } = await resolveProfile(request);
+        if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
+        if (!await rpc('kubo_can', { actor: profile.id, permission: 'projects' })) throw new HttpError(403, 'Your role does not allow uploading files.');
+        if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'files', maximum: 30, seconds: 60 })) {
+          throw new HttpError(429, 'Too many uploads. Please wait a minute.');
+        }
+        const file = storedFileName(name);
+        const path = new Date().toISOString().slice(0, 7) + '/' + randomBytes(12).toString('hex') + '/' + file;
+        return json(await signedFileUpload(path, file));
       }
       if (request.method === 'POST') {
         requireCsrf(request, sessionToken(request));
@@ -282,7 +343,7 @@ export default {
         if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key, maximum, seconds: 60 })) {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');
         }
-        const writer = projectActions.has(action) ? 'kubo_project_write' : 'kubo_write';
+        const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write' : 'kubo_write';
         return json(await rpc(writer, { actor: profile.id, operation: action, args }));
       }
       return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
