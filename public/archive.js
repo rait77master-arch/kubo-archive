@@ -693,42 +693,39 @@ function applyPrefs(){
 function setPref(key,value){prefs[key]=value;saveLocal(SETTINGS_KEY,prefs);applyPrefs()}
 function setLayout(layout){setPref('layout',layout);markSegment($('layoutSwitch'),'layout',layout)}
 
-function switchRow(key,title,description){
-  return `<label class="setting-row"><span class="grow"><b>${title}</b><small>${description}</small></span><input type="checkbox" role="switch" class="switch" ${prefs[key]?'checked':''} data-pref="${key}"></label>`;
+function switchRow(key,title,description=''){
+  return `<label class="setting-row"><span class="grow"><b>${title}</b>${description?`<small>${description}</small>`:''}</span><input type="checkbox" role="switch" class="switch" ${prefs[key]?'checked':''} data-pref="${key}"></label>`;
 }
-function navRow(href,icon,title,description,external=false){
-  return `<a class="setting-row" href="${href}"${external?' target="_blank" rel="noopener noreferrer"':''}><span class="row-icon">${ico(icon)}</span><span class="grow"><b>${title}</b><small>${description}</small></span>${ico('chevron')}</a>`;
+function navRow(href,icon,title,description='',external=false){
+  return `<a class="setting-row" href="${href}"${external?' target="_blank" rel="noopener noreferrer"':''}><span class="row-icon">${ico(icon)}</span><span class="grow"><b>${title}</b>${description?`<small>${description}</small>`:''}</span>${ico('chevron')}</a>`;
 }
 function settingsPage(){
   const p=accountProfile,t=currentTheme(),pal=palette(t);
   const account=p
-    ?`<div class="settings-account">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><span>${roleBadge(p)}</span></span><button type="button" class="pill-button" data-profile-id="${esc(p.id)}">${ico('user')}<span>Profile</span></button></div>`
-    :`<div class="settings-account"><span class="profile-avatar">${ico('user')}</span><span class="grow"><b>Not logged in</b><small>Log in to chat, comment, vote and download</small></span></div><button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
+    ?`<button type="button" class="setting-row settings-account" data-profile-id="${esc(p.id)}">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><span>${roleBadge(p)}</span></span>${ico('chevron')}</button>`
+    :`<button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
   const community=[
-    can('users')?navRow('#/users','users','Users','Everyone who registered, roles and bans'):'',
-    can('reports')?navRow('#/moderation','moderation','Moderation','Reports, bans and the log'):'',
-    isOwner()?navRow('#/roles','key','Roles','Create roles and choose what they can do'):'',
-    navRow(discordInvite,'discord','Discord server','Join the Kubo Archive community',true)
+    can('users')?navRow('#/users','users','Users'):'',
+    can('reports')?navRow('#/moderation','moderation','Moderation'):'',
+    isOwner()?navRow('#/roles','key','Roles'):'',
+    navRow(discordInvite,'discord','Discord server','',true)
   ].join('');
   app.innerHTML=`<div class="detail settings-page"><h1>Settings</h1>
-  <section class="settings-group" aria-labelledby="setAccount"><h2 class="section-title" id="setAccount">Account</h2><div class="settings-list account-card">${account}</div></section>
+  <div class="settings-list account-card">${account}</div>
   <section class="settings-group" aria-labelledby="setLook"><h2 class="section-title" id="setLook">Appearance</h2><div class="settings-list">
-    <a class="setting-row" href="#/themes"><span class="row-icon">${ico('palette')}</span><span class="grow"><b>Themes</b><small>${esc(t.name)} · ${modeLabel()}</small></span><span class="theme-dots" aria-hidden="true">${[pal.brand,pal.surface2,pal.text].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${ico('chevron')}</a>
-    <div class="setting-row"><span class="grow"><b id="sizeLabel">Text size</b><small>Scale text and controls</small></span><div class="seg" role="radiogroup" aria-labelledby="sizeLabel">${[['s','Small',13],['m','Medium',15],['l','Large',18]].map(([v,l,px])=>`<button type="button" role="radio" aria-checked="${prefs.size===v}" aria-label="${l}" data-size="${v}" style="font-size:${px}px">A</button>`).join('')}</div></div>
-    ${switchRow('glow','Glow effects','Soft highlights on cards and buttons')}
-    ${switchRow('motion','Animations','Smooth transitions and card entrances')}
+    <a class="setting-row" href="#/themes"><span class="grow"><b>Themes</b><small>${esc(t.name)} · ${modeLabel()}</small></span><span class="theme-dots" aria-hidden="true">${[pal.brand,pal.surface2,pal.text].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${ico('chevron')}</a>
+    <div class="setting-row"><span class="grow"><b id="sizeLabel">Text size</b></span><div class="seg" role="radiogroup" aria-labelledby="sizeLabel">${[['s','Small',13],['m','Medium',15],['l','Large',18]].map(([v,l,px])=>`<button type="button" role="radio" aria-checked="${prefs.size===v}" aria-label="${l}" data-size="${v}" style="font-size:${px}px">A</button>`).join('')}</div></div>
+    ${switchRow('glow','Glow effects')}
+    ${switchRow('motion','Animations')}
   </div></section>
-  <section class="settings-group" aria-labelledby="setBrowse"><h2 class="section-title" id="setBrowse">Browsing</h2><div class="settings-list">
-    <label class="setting-row"><span class="grow"><b>Default sort</b><small>How Home is sorted when you open it</small></span><select data-pref-select="sort" aria-label="Default sort">${SORTS.map(o=>`<option ${prefs.sort===o?'selected':''}>${o}</option>`).join('')}</select></label>
-    ${switchRow('counts','Show vote counts','Likes and downloads on project cards')}
-  </div></section>
-  <section class="settings-group" aria-labelledby="setChat"><h2 class="section-title" id="setChat">Chat</h2><div class="settings-list">
-    ${switchRow('enter','Send with Enter','Off: Enter adds a new line, send with the button')}
-    ${switchRow('times','Show message times','Time next to each message and comment')}
+  <section class="settings-group" aria-labelledby="setGeneral"><h2 class="section-title" id="setGeneral">General</h2><div class="settings-list">
+    <label class="setting-row"><span class="grow"><b>Default sort</b></span><select data-pref-select="sort" aria-label="Default sort">${SORTS.map(o=>`<option ${prefs.sort===o?'selected':''}>${o}</option>`).join('')}</select></label>
+    ${switchRow('counts','Vote counts on cards')}
+    ${switchRow('enter','Send with Enter')}
+    ${switchRow('times','Message times')}
   </div></section>
   <section class="settings-group" aria-labelledby="setCommunity"><h2 class="section-title" id="setCommunity">Community</h2><div class="settings-list">${community}</div></section>
-  <section class="settings-group"><div class="settings-list"><button type="button" class="setting-row danger" data-reset-settings><span class="row-icon">${ico('reset')}</span><span class="grow"><b>Reset settings</b><small>Theme, mode and every option above</small></span></button></div></section>
-  <p class="settings-foot">Kubo Archive · Site made with ❤</p></div>`;
+  <button type="button" class="settings-reset" data-reset-settings>${ico('reset')} Reset settings</button></div>`;
 }
 function themesPage(){
   const t=currentTheme(),mode=effectiveMode(),pal=palette(t,mode),system=prefs.mode==='system';
@@ -744,9 +741,24 @@ function themesPage(){
         <button type="button" class="white" data-open-themes aria-haspopup="dialog">${ico('grid')} Browse themes</button></div></div>
   </section></div>`;
 }
-const K_PATHS=['M12 0H54Q66 0 66 12V84L21 156Q14 168 4 164Q0 161 0 152V12Q0 0 12 0Z','M71 80L130 5Q138-3 145 5Q148 9 148 14V72Q148 80 140 80Z','M68 92L142 144Q148 148 148 156Q148 166 137 166H80Q68 166 68 154Z'];
-$('kpaths').innerHTML=K_PATHS.map(d=>`<path d="${d}"/>`).join('');
-function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 152 170"><defs><linearGradient id="g" x1="0" y1="0" x2="148" y2="166" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${t.brand}"/><stop offset="1" stop-color="${t.brand2}"/></linearGradient></defs><g fill="url(#g)">${K_PATHS.map(d=>`<path d="${d}"/>`).join('')}</g></svg>`)}
+// Cube logo: K on the top face, KU on the left, BO on the right. Letters are drawn on a flat
+// 44x100 grid per letter and projected onto each face of an isometric cube (faces are 100x100).
+const LOGO_LETTERS={
+  K:'<path d="M0 0H14V40L29 0H44L27 50L44 100H29L14 60V100H0Z"/>',
+  U:'<path d="M0 0H14V86H30V0H44V100H0Z"/>',
+  B:'<path fill-rule="evenodd" d="M0 0H36L44 8V42L38 50L44 58V92L36 100H0ZM14 14V40H30V14ZM14 60V86H30V60Z"/>',
+  O:'<path fill-rule="evenodd" d="M0 0H44V100H0ZM14 14V86H30V14Z"/>'
+};
+const LOGO_FACES={top:'matrix(.866 -.5 .866 .5 0 50)',left:'matrix(.866 .5 0 1 0 50)',right:'matrix(.866 -.5 0 1 86.6 100)'};
+function face(name,letters,fill){
+  const inner=letters.length===1
+    ?'<path d="M0 0H24V40L64 0H100L52 50L100 100H64L24 60V100H0Z"/>'
+    :`${LOGO_LETTERS[letters[0]]}<g transform="translate(56 0)">${LOGO_LETTERS[letters[1]]}</g>`;
+  return `<g transform="${LOGO_FACES[name]}"><g transform="translate(5 5) scale(.9)" style="fill:${fill}">${inner}</g></g>`;
+}
+function logoMarkup(top,left,right){return face('top','K',top)+face('left','KU',left)+face('right','BO',right)}
+$('kpaths').innerHTML=logoMarkup('var(--text)','var(--text)','var(--text)');
+function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 177.2 204">${logoMarkup(t.text,t.text,t.text)}</svg>`)}
 document.addEventListener('click', event => {
   const button = event.target.closest('button,a');
   if (!button) return;
