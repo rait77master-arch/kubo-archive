@@ -51,7 +51,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     assert.deepEqual(await tabs.getByRole('link').allTextContents(),['Home','Chat','Settings']);
     await tabs.getByRole('link',{ name:'Settings' }).click();
     assert.equal(await alice.getByRole('link',{ name:/Discord server/ }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
-    await alice.getByRole('link',{ name:/^Publications/ }).waitFor();
+    assert.equal(await alice.getByRole('link',{ name:/^Publications|^Organizations|^Users/ }).count(),0);
     await alice.getByRole('link',{ name:/^Themes/ }).click();
     await alice.getByRole('heading',{ name:'Themes',exact:true }).waitFor();
     await alice.getByRole('button',{ name:'Browse themes' }).click();
@@ -76,6 +76,8 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   await t.test('signs in, displays Discord avatars and opens the profile dialog', async () => {
     for (const page of [alice,bob]) {
       await page.goto(origin + '/#/chat');
+      await page.getByText('Log in with Discord to chat',{exact:true}).waitFor();
+      assert.equal(await page.locator('#discussionForm').isVisible(),false);
       await page.getByRole('button',{name:'Log in with Discord'}).click();
       await page.getByRole('button',{name:'Account',exact:true}).waitFor();
       await page.getByRole('button',{name:'Account',exact:true}).click();
@@ -214,36 +216,6 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.getByText('Offline',{exact:true}).waitFor();
     await bob.context().setOffline(false);
     await bob.getByText('Connected',{exact:true}).waitFor();
-  });
-  await t.test('creates an organization, accepts invitations and publishes for it', async () => {
-    await alice.goto(origin + '/#/organizations');
-    await alice.getByRole('button',{name:'Create organization'}).click();
-    const creator=alice.getByRole('dialog',{name:'Create organization'});
-    await creator.getByRole('textbox',{name:'Name',exact:true}).fill('Graphite Group');
-    await creator.getByRole('textbox',{name:'Description'}).fill('An organization shared across sessions.');
-    await creator.getByRole('button',{name:'Create',exact:true}).click();
-    await alice.getByRole('heading',{name:'Graphite Group',exact:true}).waitFor();
-    const organizationUrl=alice.url();
-    await alice.getByRole('button',{name:'Invite member',exact:true}).click();
-    const invite=alice.getByRole('dialog',{name:'Invite member'});
-    await invite.getByRole('textbox',{name:'Discord username or display name'}).fill('bob');
-    await invite.getByRole('button',{name:'Search',exact:true}).click();
-    await invite.getByRole('radio',{name:/Bob/}).check();
-    await invite.getByRole('button',{name:'Send invitation',exact:true}).click();
-    await alice.getByText('Invitation sent',{exact:true}).waitFor();
-    await bob.goto(organizationUrl);
-    await bob.getByRole('button',{name:/^Notifications/}).click();
-    const notifications=bob.getByRole('dialog',{name:'Notifications'});
-    await notifications.getByRole('button',{name:'Accept',exact:true}).click();
-    await notifications.getByRole('button',{name:'Close',exact:true}).click();
-    await bob.getByRole('button',{name:'Publish for organization'}).click();
-    const post=bob.getByRole('dialog',{name:'New publication'});
-    await post.getByRole('textbox',{name:'Title',exact:true}).fill('A publication for Graphite Group');
-    await post.getByRole('textbox',{name:'Publication',exact:true}).fill('A shared organization publication.');
-    await post.getByRole('button',{name:'Publish',exact:true}).click();
-    await bob.getByRole('heading',{name:'A publication for Graphite Group'}).waitFor();
-    await alice.reload();
-    await alice.getByRole('heading',{name:'A publication for Graphite Group'}).waitFor();
   });
   assert.deepEqual(errors,[]);
 });

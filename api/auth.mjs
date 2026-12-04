@@ -46,7 +46,7 @@ function readSignedCookie(request, name, key) {
 }
 
 function archiveRoute(route) {
-  return typeof route === 'string' && /^#\/(?:[a-z][a-z0-9-]*|(?:entry|post|chat)\/\d{1,10}(?:\/\d{1,10})?|organizations\/[a-f\d-]{36})?$/.test(route) ? route : '#/';
+  return typeof route === 'string' && /^#\/(?:[a-z][a-z0-9-]*|(?:entry|chat)\/\d{1,10}(?:\/\d{1,10})?)?$/.test(route) ? route : '#/';
 }
 
 function archivePage(route, error) {

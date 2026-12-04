@@ -64,7 +64,21 @@ function discussionComposer(kind) {
     <textarea id="discussionText" aria-label="${label}" aria-describedby="replyHelp" placeholder="${label}…" maxlength="1000" rows="1" required></textarea>
     <button type="submit" class="comment-send">Send</button>
     <span id="replyHelp" class="sr-only">Swipe right on an item or use its reply button.</span>
-  </form>`;
+  </form>
+  <div id="guestGate" class="guest-gate" hidden>
+    <span class="guest-gate-text">${ico('discord')}<span>${isChat ? 'Log in with Discord to chat' : 'Log in with Discord to comment and vote'}</span></span>
+    <button type="button" class="discord-login" data-login>Log in</button>
+  </div>`;
+}
+
+// Guests can read, but writing, replying and voting need a Discord account.
+function syncGuestGate() {
+  const form = $('discussionForm');
+  const gate = $('guestGate');
+  if (!form || !gate || !sessionKnown) return;
+  const guest = !accountProfile;
+  form.hidden = guest;
+  gate.hidden = !guest;
 }
 
 function commentSection() {
@@ -348,6 +362,7 @@ function restoreReply(reply) {
 }
 
 function updateDiscussionAccount() {
+  syncGuestGate();
   if ($('discussionForm')) {
     const state = discussions;
     const field = $('discussionText');
@@ -368,6 +383,7 @@ function fitChatViewport() {
 window.visualViewport?.addEventListener('resize', fitChatViewport);
 
 async function changeVote(button) {
+  if (!accountProfile) return requireLogin(button.dataset.vote === 'message' ? 'react to messages' : 'like or dislike');
   const { vote: kind, index, direction } = button.dataset;
   const itemId = Number(index);
   const state = discussions;
@@ -409,7 +425,8 @@ app.addEventListener('submit', async event => {
   await sessionReady;
   if (state !== discussions || form.dataset.sending) return;
   if (!accountProfile) {
-    login(field);
+    syncGuestGate();
+    requireLogin(state.kind === 'chat' ? 'chat' : 'comment');
     return;
   }
   form.dataset.sending = 'true';
@@ -455,7 +472,8 @@ app.addEventListener('click', event => {
   else if (action === 'more') loadDiscussion(state, 'more');
   else if (action === 'cancel') setDiscussionReply(null);
   else if (item && !item.deleted) {
-    if (action === 'reply') setDiscussionReply(item);
+    if (!accountProfile) requireLogin(kind === 'message' ? 'reply in the chat' : 'reply to comments');
+    else if (action === 'reply') setDiscussionReply(item);
     else openContentAction(action, kind, item, () => {
       if (state !== discussions) return;
       refreshDiscussion(state);
