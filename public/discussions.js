@@ -470,7 +470,7 @@ app.addEventListener('change', event => {
   refreshDiscussion(discussions);
 });
 app.addEventListener('keydown', event => {
-  if (event.target.id !== 'discussionText' || event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  if (event.target.id !== 'discussionText' || event.key !== 'Enter' || event.shiftKey || event.isComposing || prefs.enter === false) return;
   if (discussions?.kind === 'chat' && event.target.value.trim()) {
     event.preventDefault();
     $('discussionForm').requestSubmit();
