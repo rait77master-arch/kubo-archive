@@ -550,6 +550,7 @@ function route() {
   else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;
   else showListing(page);
   previousWasEntry = page === 'entry';
+  app.classList.remove('route-in'); void app.offsetWidth; app.classList.add('route-in');
   window.scrollTo(0, restoreScroll ? returnToListing.scroll : 0);
 }
 const iconPaths={
@@ -779,7 +780,7 @@ document.addEventListener('click', event => {
   else if (button.dataset.t) setTheme(button.dataset.t);
   else if (button.hasAttribute('data-open-themes')) openThemes();
   else if (button.dataset.mode) setMode(button.dataset.mode);
-  else if (button.dataset.size) { setPref('size', button.dataset.size); settingsPage(); }
+  else if (button.dataset.size) { setPref('size', button.dataset.size); markSegment(button.closest('.seg'), 'size', button.dataset.size); }
   else if (button.dataset.category) updateFilters({category:button.dataset.category});
   else if (button.dataset.sort) updateFilters({sort:button.dataset.sort});
   else if (button.dataset.layout) setLayout(button.dataset.layout);
@@ -820,3 +821,24 @@ function initArchive() {
     }
   });
 }
+
+// Segmented controls: one thumb slides to the checked option.
+function placeSegThumbs(){
+  document.querySelectorAll('.seg').forEach(seg=>{
+    const on=seg.querySelector('[aria-checked="true"]');
+    seg.style.setProperty('--thumb-on',on?1:0);
+    if(on){seg.style.setProperty('--thumb-x',on.offsetLeft+'px');seg.style.setProperty('--thumb-w',on.offsetWidth+'px')}
+    if(!seg.classList.contains('seg-ready'))requestAnimationFrame(()=>seg.classList.add('seg-ready'));
+  });
+}
+let segFrame=0;
+new MutationObserver(()=>{cancelAnimationFrame(segFrame);segFrame=requestAnimationFrame(placeSegThumbs)})
+  .observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-checked']});
+window.addEventListener('resize',()=>requestAnimationFrame(placeSegThumbs));
+placeSegThumbs();
+
+// On phones the tab bar steps aside while the keyboard is open, instead of riding up above it.
+const TYPING_FIELDS='input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,[contenteditable="true"]';
+const coarsePointer=window.matchMedia('(pointer: coarse)');
+document.addEventListener('focusin',event=>{if(coarsePointer.matches&&event.target.matches?.(TYPING_FIELDS))document.body.classList.add('typing')});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!document.activeElement?.matches?.(TYPING_FIELDS))document.body.classList.remove('typing')},60));
