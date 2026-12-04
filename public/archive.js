@@ -11,7 +11,7 @@ function nav() {
 
 function setActiveTab(page) {
   const tab = page === 'chat' ? 'chat'
-    : ['settings','themes','community','post','organizations','moderation','discord'].includes(page) ? 'settings' : 'home';
+    : ['settings','themes','users','moderation','discord'].includes(page) ? 'settings' : 'home';
   document.querySelectorAll('#tabbar a').forEach(link => {
     const on = link.dataset.tab === tab;
     link.classList.toggle('on', on);
@@ -28,6 +28,7 @@ const AUTH_MESSAGES = {
   failed: 'Discord could not complete sign-in. Please try again.',
   database: 'Your Discord account was verified. Online services are unavailable, so sign-in could not be saved.'
 };
+let sessionKnown = false;
 let redirectingToLogin = false;
 let signingOut = false;
 let sessionReady;
@@ -109,7 +110,7 @@ async function logout() {
     toggleMenu(false);
     applyProfile(null);
     $('loginButton').focus({preventScroll:true});
-    if (currentPage() === 'moderation') route();
+    if (['moderation','users','entry','chat'].includes(currentPage())) route();
   } catch {
     status.textContent = 'Could not log out. Please try again.';
     status.hidden = false;
@@ -291,7 +292,8 @@ async function detail(id, focus){
   const photos=e.images.map(safeImage).filter(Boolean);
   const gallery=photos.length?`<div class="project-gallery${photos.length===1?' single':''}" role="group" aria-label="Photos">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>`:'';
   const files=e.links.length;
-  const downloadButton=files?`<button type="button" class="white download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`:'';
+  const downloadButton=!files?'':accountProfile?`<button type="button" class="white download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
+    :`<button type="button" class="white download-open download-locked" data-login-required="download files">${ico('discord')}<span>Log in to download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
   app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
   ${gallery}
   <div class="panel project-head"><span class="tag" style="--accent:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</span><h1>${esc(e.title)}</h1><p class="project-summary">${esc(e.desc)}</p>${author(e,true)}
@@ -307,6 +309,7 @@ function openPhoto(index){
 function fileType(url){try{const ext=new URL(url).pathname.split('/').pop().split('.').slice(1).pop();return ext&&/^[a-z0-9]{1,5}$/i.test(ext)?ext.toUpperCase():'LINK'}catch{return 'LINK'}}
 function openDownloads(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
+  if(!accountProfile)return requireLogin('download files');
   $('downloadTitle').textContent=`Download ${e.title}`;
   $('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
   $('downloadFiles').innerHTML=e.links.map((link,i)=>{let host='';try{host=new URL(link.url).hostname}catch{}
@@ -315,6 +318,7 @@ function openDownloads(id){
 }
 async function download(id,link=0){
   const e=entries.find(e=>e.id===id);if(!e)return;
+  if(!accountProfile){$('downloadDialog').close();return requireLogin('download files')}
   const tab=window.open('','_blank');
   try{
     const {url}=await apiGet('download',{id,link});
@@ -322,7 +326,7 @@ async function download(id,link=0){
     const count=app.querySelector('[data-download-count]');if(count)count.textContent=fmt(e.downloads);
     if($('downloadDialog').open)$('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
-  }catch(error){tab?.close();showToast(error.message,true)}
+  }catch(error){tab?.close();if(error.status===401){$('downloadDialog').close();if(accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
 function linkRow(link={}){return `<div class="row media-row" data-link-row><input name="link_label" maxlength="40" placeholder="Name (e.g. Download, Mirror)" aria-label="Link name" value="${esc(link.label||'')}"><input name="link_url" type="url" maxlength="500" placeholder="https://…" aria-label="Download link" value="${esc(link.url||'')}" required><button type="button" class="compact-button" data-remove-row aria-label="Remove link">×</button></div>`}
 function imageRow(url=''){return `<div class="row media-row" data-image-row><span class="media-thumb">${safeImage(url)?`<img src="${esc(safeImage(url))}" alt="" referrerpolicy="no-referrer">`:''}</span><input name="image_url" type="url" maxlength="500" placeholder="https://… photo link" aria-label="Photo link" value="${esc(url)}"><button type="button" class="compact-button" data-remove-row aria-label="Remove photo">×</button></div>`}
@@ -415,9 +419,8 @@ function route() {
   const restoreScroll = previousWasEntry && returnToListing?.hash === (location.hash || '#/');
   if (page === 'entry') detail(+id, +focus || null);
   else if (page === 'chat') chat(+id || null);
-  else if (page === 'community') showCommunityPosts();
-  else if (page === 'post') showCommunityPost(+id, +focus || null);
-  else if (page === 'organizations') showOrganizations(id);
+  else if (['community','post','organizations'].includes(page)) { location.replace('#/'); return; }
+  else if (page === 'users') showUsers();
   else if (page === 'moderation') showModeration();
   else if (page === 'settings') settingsPage();
   else if (page === 'themes') themesPage();
@@ -431,6 +434,7 @@ const iconPaths={
   organizations:'<path d="M3 20V9l9-5 9 5v11H3ZM9 20v-7h6v7"/>',
   community:'<path d="M5 3h10l4 4v14H5ZM8 11h8m-8 4h8"/>',
   moderation:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6ZM9 12l2 2 4-4"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.8 3 2.6 3.5 5.2"/>',
 
   home:'<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
   up:'<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/>',
@@ -558,10 +562,9 @@ function settingsPage(){
   const p=accountProfile,t=currentTheme(),pal=palette(t);
   const account=p
     ?`<div class="settings-account">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><small>${esc(roleLabel(p.role))}</small></span><button type="button" class="compact-button" data-profile-id="${esc(p.id)}">Profile</button></div>`
-    :`<div class="settings-account"><span class="profile-avatar">${ico('user')}</span><span class="grow"><b>Not logged in</b><small>Log in to chat, comment and vote</small></span></div><button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
+    :`<div class="settings-account"><span class="profile-avatar">${ico('user')}</span><span class="grow"><b>Not logged in</b><small>Log in to chat, comment, vote and download</small></span></div><button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
   const community=[
-    navRow('#/community','community','Publications','Community posts and articles'),
-    navRow('#/organizations','organizations','Organizations','Teams, members and invitations'),
+    isModerator()?navRow('#/users','users','Users','Everyone who registered, roles and bans'):'',
     isModerator()?navRow('#/moderation','moderation','Moderation','Reports, bans and the log'):'',
     navRow(discordInvite,'discord','Discord server','Join the Kubo Archive community',true)
   ].join('');
@@ -606,7 +609,8 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button,a');
   if (!button) return;
   if (button.hasAttribute('data-close-dialog')) button.closest('dialog')?.close();
-  else if (button.hasAttribute('data-login')) login();
+  else if (button.hasAttribute('data-login')) { if (modal.open) modal.close(); login(); }
+  else if (button.dataset.loginRequired) requireLogin(button.dataset.loginRequired);
   else if (button.hasAttribute('data-back-archive')) {
     event.preventDefault();
     backArchive();
@@ -651,7 +655,7 @@ function initArchive() {
   window.addEventListener('hashchange', route);
   applyPrefs();
   nav();
-  sessionReady = loadSession();
+  sessionReady = loadSession().finally(() => { sessionKnown = true; syncGuestGate(); });
   route();
   restoreLoginDraft();
   reportLoginResult();

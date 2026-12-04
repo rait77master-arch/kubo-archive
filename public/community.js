@@ -1,7 +1,5 @@
 const avatarPattern = /^https:\/\/cdn\.discordapp\.com\/(?:avatars\/\d{17,22}\/(?:a_)?[0-9a-f]{32}\.webp\?size=128|embed\/avatars\/[0-5]\.png)$/i;
-const organizationLogoHosts = new Set(['cdn.discordapp.com', 'media.discordapp.net', 'avatars.githubusercontent.com']);
 let activePage = new AbortController();
-let currentOrganization = null;
 let profileRequest = null;
 let notificationCount = 0;
 let notificationTimer = 0;
@@ -95,7 +93,6 @@ function leaveCommunityPage() {
   unmountDiscussion();
   activePage.abort();
   activePage = new AbortController();
-  currentOrganization = null;
 }
 
 function initials(text) {
@@ -115,17 +112,6 @@ function personButton(profile, withName = true) {
     ${withName ? `<span>${esc(profile.name)}</span>` : ''}</button>`;
 }
 
-function logoMarkup(organization) {
-  let logo = null;
-  try {
-    const url = new URL(organization.logo);
-    if (url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash &&
-        organizationLogoHosts.has(url.hostname)) logo = url.href;
-  } catch {}
-  return `<span class="organization-logo">${initials(organization.name)}${logo ? `<img src="${esc(logo)}"
-    alt="" referrerpolicy="no-referrer" data-profile-avatar loading="lazy" decoding="async">` : ''}</span>`;
-}
-
 function openProfile(profileId) {
   toggleMenu(false);
   profileRequest?.abort();
@@ -143,16 +129,13 @@ function openProfile(profileId) {
     if (!profileDialog.open || request !== profileRequest) return;
     $('profileAvatar').innerHTML = avatarMarkup(profile);
     $('profileName').textContent = profile.name;
-    const organizations = profile.organizations.map(org =>
-      `<a class="community-link" data-profile-org href="#/organizations/${org.id}">${esc(org.name)}</a>`).join(', ');
     const privilege = { owner:4, administrator:3, moderator:2, member:1 };
     const canManage = !own && privilege[accountProfile?.role] >= 2 && privilege[accountProfile.role] > privilege[profile.role];
     $('profileDetails').innerHTML = `<div class="profile-summary">
       <span class="badge">${roleLabel(profile.role)}</span><small>@${esc(profile.username)}</small>
       <small>Joined ${esc(new Date(profile.createdAt).toLocaleDateString())}</small></div>
-      <dl class="profile-stats">${[['Publications',profile.posts],['Comments',profile.comments],['Messages',profile.messages],['Reputation',profile.reputation]]
+      <dl class="profile-stats">${[['Comments',profile.comments],['Messages',profile.messages],['Reputation',profile.reputation]]
         .map(([label,value]) => `<div><dt>${label}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>
-      <p class="profile-organizations">Organizations · ${organizations || 'None'}</p>
       ${canManage ? `<div class="row profile-actions">
         ${communityButton('profile-ban', 'Ban', profileId)}
         ${communityButton('profile-unban', 'Lift ban', profileId)}
@@ -207,7 +190,7 @@ $('actionForm').addEventListener('submit', async event => {
 
 const reasonField = '<label>Reason<textarea name="reason" maxlength="300" rows="3" required></textarea></label>';
 function openContentAction(action, kind, item, after) {
-  const noun = kind === 'post' ? 'publication' : kind;
+  const noun = kind;
   const fields = {
     edit: `<label>${noun[0].toUpperCase() + noun.slice(1)}<textarea name="text" rows="5" maxlength="${kind === 'post' ? 5000 : 1000}" required>${esc(item.text)}</textarea></label>`,
     delete: `<p>Delete this ${noun}?</p>`,
@@ -265,181 +248,81 @@ function itemPage(node, rows, markup, label, loadMore, append = false) {
   }
 }
 
-function publicationCard(post) {
-  return `<section class="panel community-record">
-    <a class="community-link" href="#/post/${post.id}"><h3>${esc(post.title)}</h3></a>
-    <p class="content-text">${esc(post.text)}</p>
-    <div class="row community-meta">${personButton(post.author)}${post.organization ? organizationLink(post.organization) : ''}
-      ${timeMarkup(post.date)}<small>${voteCounts(post.rating)}</small></div></section>`;
+function requireLogin(what) {
+  toggleMenu(false);
+  $('modalBody').innerHTML = `<div class="login-gate"><span class="login-gate-icon">${ico('discord')}</span>
+    <h2>Log in with Discord</h2><p>Log in with your Discord account to ${esc(what)}.</p>
+    <button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button></div>`;
+  if (!modal.open) modal.showModal();
 }
 
-function organizationLink(org) {
-  return `<a class="organization-link" href="#/organizations/${org.id}">${org.logo ? logoMarkup(org) : ''}<span>${esc(org.name)}</span></a>`;
+const rank = { owner:4, administrator:3, moderator:2, member:1 };
+function ago(value) {
+  const seconds = Math.max(0, (Date.now() - Date.parse(value)) / 1000);
+  if (!Number.isFinite(seconds)) return '';
+  if (seconds < 120) return 'just now';
+  const units = [[31536000,'year'],[2592000,'month'],[86400,'day'],[3600,'hour'],[60,'minute']];
+  const [size, name] = units.find(([size]) => seconds >= size);
+  const n = Math.floor(seconds / size);
+  return `${n} ${name}${n === 1 ? '' : 's'} ago`;
 }
 
-async function loadPublications(node, org, signal, before) {
-  const items = await apiGet('posts', { org, before }, { signal });
-  if (!node.isConnected || signal.aborted) return;
-  itemPage(node, items, publicationCard, 'No publications yet.', last => loadPublications(node, org, signal, last.id), !!before);
+let usersQuery = '';
+function userRow(person) {
+  const mine = rank[accountProfile?.role] || 0;
+  const self = person.id === accountProfile?.id;
+  const canModerate = !self && mine >= 2 && mine > (rank[person.role] || 0);
+  const joined = new Date(person.createdAt);
+  return `<div class="user-row${person.ban ? ' is-banned' : ''}">
+    <div class="user-main">${personButton(person, false)}
+      <div class="user-info">
+        <div class="row user-name"><b>${esc(person.name)}</b>${self ? '<small class="badge">You</small>' : ''}
+          <span class="badge role-${esc(person.role)}">${roleLabel(person.role)}</span>
+          ${person.ban ? `<span class="badge badge-danger" title="${esc(person.ban.reason)}">Banned${person.ban.expiresAt ? ' · until ' + esc(new Date(person.ban.expiresAt).toLocaleDateString()) : ''}</span>` : ''}</div>
+        <small class="user-handle">@${esc(person.username)} · ID ${esc(person.discordId)}</small>
+        <small class="user-meta"><span title="${esc(joined.toLocaleString())}">Registered ${esc(joined.toLocaleDateString())}</span>
+          <span>Seen ${esc(ago(person.lastSeenAt))}</span><span>${fmt(person.messages)} messages</span><span>${fmt(person.comments)} comments</span></small>
+      </div></div>
+    ${canModerate ? `<div class="row user-actions">
+      ${mine >= 3 ? communityButton('profile-role', 'Role', person.id) : ''}
+      ${person.ban ? communityButton('profile-unban', 'Lift ban', person.id) : communityButton('profile-ban', 'Ban', person.id)}</div>` : ''}
+  </div>`;
 }
 
-function showCommunityPosts() {
-  pageShell('Publications', communityButton('new-post', 'New publication'), `<div id="communityPosts">${skeleton(3)}</div>`);
-  const node = $('communityPosts');
-  loadPublications(node, null, activePage.signal).catch(error => pageError(node, error, route));
+async function loadUsers(signal, cursor) {
+  const list = $('usersList');
+  const data = await apiGet('users', { q:usersQuery || null, before:cursor?.createdAt, beforeId:cursor?.id }, { signal });
+  if (signal.aborted || !list?.isConnected) return;
+  if (!cursor) {
+    $('usersStats').innerHTML = [['Registered',data.total],['Last 24 hours',data.today],['Last 7 days',data.week],['Staff',data.staff]]
+      .map(([label, value]) => `<div><dt>${label}</dt><dd>${fmt(value)}</dd></div>`).join('');
+  }
+  itemPage(list, data.users, userRow, usersQuery ? 'No accounts match this search.' : 'No one has registered yet.',
+    last => loadUsers(signal, last), !!cursor);
 }
 
-async function showCommunityPost(id, focus) {
+async function showUsers() {
   const signal = activePage.signal;
-  pageShell('Publication', '', `<div id="publicationBody">${skeleton(3)}</div>`);
-  const node = $('publicationBody');
-  try {
-    await sessionReady;
-    const post = await apiGet('posts', { id }, { signal });
-    if (!node.isConnected || signal.aborted) return;
-    if (post.category || post.archiveId) {
-      location.replace(`#/entry/${post.category ? post.id : post.archiveId}${focus ? '/' + focus : ''}`);
-      return;
-    }
-    const own = post.author?.id === accountProfile?.id && !!accountProfile;
-    app.innerHTML = `<div class="detail community-page"><p><a class="community-link" href="#/community">← Publications</a></p>
-      <section class="panel"><h1>${esc(post.title)}</h1><div class="row community-meta">
-        ${personButton(post.author)}${post.organization ? organizationLink(post.organization) : ''}${timeMarkup(post.date)}</div>
-        <p class="content-text">${esc(post.text)}</p>
-        <div class="row between">${voteControls(post.rating,'post',post.id,'Publication rating')}
-          ${own ? `<div class="row">${communityButton('edit-post','Edit')}${communityButton('delete-post','Delete')}</div>` : ''}</div>
-      </section>${commentSection(id)}</div>`;
-    mountComments(id, focus);
-    for (const action of ['edit','delete']) {
-      app.querySelector(`[data-community-action="${action}-post"]`)?.addEventListener('click', () =>
-        openContentAction(action,'post',post, change => {
-          if (signal.aborted) return;
-          if (change === 'delete') location.hash = '#/community';
-          else route();
-        }));
-    }
-  } catch (error) { pageError(node, error, route); }
-}
-
-async function newPublication(organizationId = null) {
+  pageShell('Users', '', `<dl class="profile-stats users-stats" id="usersStats"></dl>
+    <div class="row users-search"><input id="usersSearch" type="search" aria-label="Search accounts" placeholder="Name, @username or Discord ID" maxlength="80" value="${esc(usersQuery)}">
+      ${communityButton('users-search','Search')}</div>
+    <p class="users-hint">Everyone who has logged in with Discord, newest first. Owners and administrators can change roles; staff can ban accounts below their own rank.</p>
+    <section class="panel users-panel"><div id="usersList">${skeleton(4)}</div></section>`);
   await sessionReady;
-  if (!accountProfile) return login();
-  const org = currentOrganization;
-  const fields = `<label>Title<input name="title" maxlength="120" required autofocus></label>
-    <label>Publication<textarea name="text" rows="7" maxlength="5000" required></textarea></label>
-    ${organizationId && org ? `<p>Publishing for <b>${esc(org.name)}</b></p>` : ''}`;
-  let retry = null;
-  openAction('New publication', fields, 'Publish', form => {
-    const stamp = JSON.stringify([form.get('title'),form.get('text')]);
-    if (retry?.stamp !== stamp) retry = { stamp, id:crypto.randomUUID() };
-    return apiWrite('post_create', { title:form.get('title'), text:form.get('text'), organizationId, requestId:retry.id });
-  }, post => { showToast('Publication published'); location.hash = '#/post/' + post.id; });
-}
-
-function organizationCard(org) {
-  return `<section class="panel community-record">
-    <h3>${organizationLink(org)}</h3><p class="content-text">${esc(org.description)}</p>
-    <div class="row community-meta"><small>Owner</small>${personButton(org.owner)}</div></section>`;
-}
-
-async function loadOrganizations(node, signal, after) {
-  const rows = await apiGet('organizations', { after }, { signal });
-  if (!node.isConnected || signal.aborted) return;
-  itemPage(node, rows, organizationCard, 'No organizations yet.', last => loadOrganizations(node,signal,last.id), !!after);
-}
-
-function showOrganizations(id) {
-  if (id) {
-    showOrganization(id);
+  if (signal.aborted) return;
+  if (!isModerator()) {
+    pageShell('Users', '', '<p class="panel">Moderator access is required.</p>');
     return;
   }
-  pageShell('Organizations', communityButton('new-org','Create organization'), `<div id="organizationList">${skeleton(3)}</div>`);
-  const node = $('organizationList');
-  loadOrganizations(node,activePage.signal).catch(error => pageError(node,error,route));
+  loadUsers(signal).catch(error => pageError($('usersList'), error, route));
 }
 
-function organizationMember(org, item) {
-  const manage = org.myRole === 'owner' && item.profile.id !== accountProfile?.id;
-  return `<div class="community-line row between">
-    <div class="row">${personButton(item.profile)} <span class="badge">${roleLabel(item.role)}</span></div>
-    ${manage ? `<div class="row">
-      ${communityButton('org-role', item.role === 'manager' ? 'Make member' : 'Make manager', item.profile.id, `data-role="${item.role === 'manager' ? 'member' : 'manager'}"`)}
-      ${communityButton('org-transfer','Transfer ownership',item.profile.id,`data-name="${esc(item.profile.name)}"`)}</div>` : ''}
-    </div>`;
-}
-
-function showOrgMembers(node, org, signal, rows, append) {
-  itemPage(node, rows, item => organizationMember(org, item), 'No members.', async last => {
-    const page = await apiGet('organizations', { id:org.id, member:last.profile.id }, { signal });
-    if (!signal.aborted && node.isConnected) showOrgMembers(node, org, signal, page.members, true);
-  }, append);
-}
-
-async function showOrganization(id) {
-  const signal = activePage.signal;
-  pageShell('Organization', '', `<div id="orgPage">${skeleton(3)}</div>`);
-  const node = $('orgPage');
-  try {
-    const org = await apiGet('organizations', { id }, { signal });
-    if (!node.isConnected || signal.aborted) return;
-    currentOrganization = org;
-    const manage = ['owner','manager'].includes(org.myRole);
-    node.innerHTML = `<section class="panel org-intro">
-      <div class="row">${logoMarkup(org)}<h2>${esc(org.name)}</h2></div>
-      <p class="content-text">${esc(org.description)}</p>
-      <div class="row community-meta"><small>Owner</small>${personButton(org.owner)}
-        ${org.myRole ? `<span class="badge">Your role · ${roleLabel(org.myRole)}</span>` : ''}</div>
-      ${org.myRole ? `<div class="row org-actions">
-        ${communityButton('new-post','Publish for organization',org.id)}
-        ${manage ? communityButton('org-invite','Invite member') : ''}
-        ${org.myRole !== 'owner' ? communityButton('org-leave','Leave organization') : ''}</div>` : ''}
-    </section>
-    <section class="panel"><h2>Members</h2><div id="orgMembers"></div></section>
-    <h2>Publications</h2><div id="orgPosts"></div>`;
-    showOrgMembers($('orgMembers'), org, signal, org.members, false);
-    const list = $('orgPosts');
-    itemPage(list,org.posts,publicationCard,'No publications yet.',last => loadPublications(list,org.id,signal,last.id));
-  } catch (error) { pageError(node, error, route); }
-}
-
-async function createOrganization() {
-  await sessionReady;
-  if (!accountProfile) return login();
-  openAction('Create organization', `<label>Name<input name="name" maxlength="60" minlength="2" required autofocus></label>
-    <label>Description<textarea name="text" rows="5" maxlength="1000"></textarea></label>
-    <label>Logo URL<input name="logo" type="url" maxlength="400" aria-describedby="logoHelp"></label>
-    <small id="logoHelp">Use an HTTPS image from Discord CDN or GitHub Avatars.</small>`, 'Create',
-  form => apiWrite('org_create', Object.fromEntries(form)), org => {
-    showToast('Organization created');
-    location.hash = '#/organizations/' + org.id;
-  });
-}
-
-function inviteMember(org) {
-  openAction('Invite member', `<label>Discord username or display name<input id="personSearch" minlength="2" maxlength="80" autofocus></label>
-    <button type="button" class="compact-button" data-community-action="search-person">Search</button>
-    <div id="personResults" aria-live="polite"></div>`, 'Send invitation', form => {
-    const profileId = form.get('profileId');
-    if (!profileId) throw new Error('Select a profile first.');
-    return apiWrite('org_invite', { organizationId:org.id, profileId });
-  }, () => showToast('Invitation sent'));
-}
-
-async function searchPeople() {
-  const field = $('personSearch');
-  const node = $('personResults');
-  if (!field || !node) return;
-  const term = field.value.trim();
-  if (term.length < 2) { node.textContent = 'Enter at least two characters.'; return; }
-  node.innerHTML = skeleton(1);
-  try {
-    const people = await apiGet('people', { q:term });
-    if (!node.isConnected || field.value.trim() !== term) return;
-    node.innerHTML = people.length ? people.map(person => `<label class="people-result row">
-      <input type="radio" name="profileId" value="${person.id}" required>
-      ${avatarMarkup(person)} <span>${esc(person.name)} <small>@${esc(person.username)}</small></span></label>`).join('')
-      : '<p>No profiles found.</p>';
-  } catch (error) { pageError(node, error); }
+function searchUsers() {
+  const input = $('usersSearch');
+  if (!input) return;
+  usersQuery = input.value.trim();
+  $('usersList').innerHTML = skeleton(4);
+  loadUsers(activePage.signal).catch(error => pageError($('usersList'), error, route));
 }
 
 function updateNotificationBadge() {
@@ -476,19 +359,16 @@ function notificationMarkup(note) {
     href = '#/chat/' + data.messageId;
   } else if (kind === 'comment_reply') {
     label = 'replied to your comment';
-    href = (data.postId <= 36 ? '#/entry/' : '#/post/') + data.postId + '/' + data.commentId;
-  } else if (kind === 'organization_invite' || kind === 'ownership_offer') {
-    label = kind === 'organization_invite' ? 'invited you to ' + data.organization : 'offered you ownership of ' + data.organization;
-    href = '#/organizations/' + data.organizationId;
-  } else label = moderationLabels[data.action] || 'Moderation update';
+    href = '#/entry/' + data.postId + '/' + data.commentId;
+  } else if (kind !== 'moderation') return '';
+  else label = moderationLabels[data.action] || 'Moderation update';
   const title = href ? `<a class="community-link" href="${esc(href)}" data-notification-read="${note.id}">${esc(label)}</a>` : `<b>${esc(label)}</b>`;
   return `<div class="community-line notification-line ${note.read ? '' : 'unread'}">
     <div class="row">${note.actor ? personButton(note.actor) : ''} ${title} ${timeMarkup(note.date)}</div>
     ${kind === 'moderation' ? `<p class="content-text">${esc(data.reason || '')}
       ${data.expiresAt ? `<small>Until ${timeMarkup(data.expiresAt)}</small>` : data.action === 'ban' ? '<small>Permanent</small>' : ''}
       ${data.role ? `<span class="badge">${roleLabel(data.role)}</span>` : ''}</p>` : ''}
-    <div class="row">${note.pending ? communityButton('accept-offer','Accept',data.offerId) + communityButton('decline-offer','Decline',data.offerId) : ''}
-    ${!note.read ? communityButton('read-notification','Mark as read',note.id) : ''}</div></div>`;
+    <div class="row">${!note.read ? communityButton('read-notification','Mark as read',note.id) : ''}</div></div>`;
 }
 
 async function loadNotifications(view, before) {
@@ -525,12 +405,6 @@ async function applyNotificationAction(action, value) {
   try {
     if (action === 'read-notification') await apiWrite('read_notifications', { id:value });
     else if (action === 'read-all') await apiWrite('read_notifications', { through:value });
-    else {
-      const accept = action === 'accept-offer';
-      await apiWrite('org_answer', { id:value, accept });
-      showToast(accept ? 'Offer accepted' : 'Offer declined');
-      if (currentPage() === 'organizations') route();
-    }
     if ($('notificationsDialog').open) openNotifications();
     else scheduleNotifications(100);
   } catch (error) { reportActionError(error); }
@@ -574,10 +448,8 @@ async function loadModeration(signal, cursor = {}) {
 
 async function showModeration() {
   const signal = activePage.signal;
-  pageShell('Moderation', '', `<section class="panel"><h2>Open reports</h2><div id="moderationReports">${skeleton()}</div></section>
-    <section class="panel"><h2>Action history</h2><div id="moderationLogs">${skeleton()}</div></section>
-    <section class="panel"><h2>Accounts</h2><div class="row"><input id="moderationSearch" type="search" aria-label="Discord username or display name" placeholder="Find a profile" maxlength="80">
-    ${communityButton('search-account','Search')}</div><div id="moderationPeople" aria-live="polite"></div></section>`);
+  pageShell('Moderation', '<a class="compact-button" href="#/users">Users</a>', `<section class="panel"><h2>Open reports</h2><div id="moderationReports">${skeleton()}</div></section>
+    <section class="panel"><h2>Action history</h2><div id="moderationLogs">${skeleton()}</div></section>`);
   await sessionReady;
   if (signal.aborted) return;
   if (!isModerator()) {
@@ -596,6 +468,7 @@ function moderateAccount(action, profileId) {
   } else if (action === 'profile-role') {
     fields = `<label>Role<select name="role"><option value="member">Member</option><option value="moderator">Moderator</option>
       ${role === 'owner' ? '<option value="administrator">Administrator</option>' : ''}</select></label>` + fields;
+    fields = `<p class="action-note">Moderators can remove content and ban members. Administrators can also publish projects and assign moderators.</p>` + fields;
   }
   openAction(titles[action],fields,'Confirm',form => {
     const payload = { profileId, reason:form.get('reason') };
@@ -606,28 +479,13 @@ function moderateAccount(action, profileId) {
     showToast('Moderation action saved');
     if (profileDialog.open) openProfile(profileId);
     if (currentPage() === 'moderation') loadModeration(activePage.signal);
+    if (currentPage() === 'users') loadUsers(activePage.signal).catch(error => pageError($('usersList'), error, route));
   });
-}
-
-async function searchModerationPeople() {
-  const input = $('moderationSearch');
-  const node = $('moderationPeople');
-  if (!node || !input || input.value.trim().length < 2) { showToast('Enter at least two characters.',true); return; }
-  const signal = activePage.signal;
-  const term = input.value.trim();
-  node.innerHTML = skeleton(1);
-  try {
-    const people = await apiGet('people',{ q:term },{ signal });
-    if (signal.aborted || !node.isConnected || term !== input.value.trim()) return;
-    node.innerHTML = people.length ? people.map(person => `<div class="community-line row">${personButton(person)}<small>@${esc(person.username)}</small></div>`).join('')
-      : '<p>No profiles found.</p>';
-  } catch (error) { pageError(node,error); }
 }
 
 document.addEventListener('click', event => {
   const profile = event.target.closest('[data-profile-id]');
   if (profile) { openProfile(profile.dataset.profileId); return; }
-  if (event.target.closest('[data-profile-org]')) profileDialog.close();
   const noteLink = event.target.closest('[data-notification-read]');
   if (noteLink) {
     $('notificationsDialog').close();
@@ -638,33 +496,12 @@ document.addEventListener('click', event => {
   if (!button) return;
   const action = button.dataset.communityAction;
   const value = button.dataset.value;
-  const org = currentOrganization;
   switch (action) {
-    case 'new-post': newPublication(value || null); break;
-    case 'new-org': createOrganization(); break;
-    case 'org-invite': if (org) inviteMember(org); break;
-    case 'search-person': searchPeople(); break;
-    case 'org-leave':
-      if (org) openAction('Leave organization',`<p>Leave ${esc(org.name)}?</p>`,'Leave',
-        () => apiWrite('org_leave',{ organizationId:org.id }),() => { showToast('Organization left'); route(); });
-      break;
-    case 'org-transfer':
-      if (org) openAction('Transfer ownership',`<p>Offer ownership of ${esc(org.name)} to ${esc(button.dataset.name)}?
-        You will become a manager if they accept.</p>`,'Send offer',
-        () => apiWrite('org_transfer',{ organizationId:org.id, profileId:value }),() => showToast('Ownership offer sent'));
-      break;
-    case 'org-role':
-      if (org) openAction('Change organization role',`<p>Set this member’s role to ${roleLabel(button.dataset.role)}?</p>`,'Save',
-        () => apiWrite('org_role',{ organizationId:org.id, profileId:value, role:button.dataset.role }),
-        () => { showToast('Organization role saved'); route(); });
-      break;
     case 'read-notification':
     case 'read-all':
-    case 'accept-offer':
-    case 'decline-offer':
       applyNotificationAction(action,Number(value));
       break;
-    case 'search-account': searchModerationPeople(); break;
+    case 'users-search': searchUsers(); break;
     case 'profile-ban':
     case 'profile-unban':
     case 'profile-role':
@@ -682,8 +519,7 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.isComposing) return;
-  if (event.target.id === 'personSearch') { event.preventDefault(); searchPeople(); }
-  if (event.target.id === 'moderationSearch') { event.preventDefault(); searchModerationPeople(); }
+  if (event.target.id === 'usersSearch') { event.preventDefault(); searchUsers(); }
 });
 
 initArchive();

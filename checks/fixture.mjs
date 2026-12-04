@@ -13,7 +13,8 @@ const root = new URL('../', import.meta.url);
 const config = JSON.parse(await readFile(new URL('vercel.json', root)));
 export const migration = await readFile(new URL('supabase/kubo-archive.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/002-projects.sql', root), 'utf8') + '\n' +
-  await readFile(new URL('supabase/003-project-media.sql', root), 'utf8');
+  await readFile(new URL('supabase/003-project-media.sql', root), 'utf8') + '\n' +
+  await readFile(new URL('supabase/004-users.sql', root), 'utf8');
 
 export const discordAccounts = {
   alice: { id:'100000000000000001', username:'alice', global_name:'Alice',
