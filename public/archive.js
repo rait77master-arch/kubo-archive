@@ -741,9 +741,24 @@ function themesPage(){
         <button type="button" class="white" data-open-themes aria-haspopup="dialog">${ico('grid')} Browse themes</button></div></div>
   </section></div>`;
 }
-const K_PATHS=['M12 0H54Q66 0 66 12V84L21 156Q14 168 4 164Q0 161 0 152V12Q0 0 12 0Z','M71 80L130 5Q138-3 145 5Q148 9 148 14V72Q148 80 140 80Z','M68 92L142 144Q148 148 148 156Q148 166 137 166H80Q68 166 68 154Z'];
-$('kpaths').innerHTML=K_PATHS.map(d=>`<path d="${d}"/>`).join('');
-function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 152 170"><defs><linearGradient id="g" x1="0" y1="0" x2="148" y2="166" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${t.brand}"/><stop offset="1" stop-color="${t.brand2}"/></linearGradient></defs><g fill="url(#g)">${K_PATHS.map(d=>`<path d="${d}"/>`).join('')}</g></svg>`)}
+// Cube logo: K on the top face, KU on the left, BO on the right. Letters are drawn on a flat
+// 44x100 grid per letter and projected onto each face of an isometric cube (faces are 100x100).
+const LOGO_LETTERS={
+  K:'<path d="M0 0H14V40L29 0H44L27 50L44 100H29L14 60V100H0Z"/>',
+  U:'<path d="M0 0H14V86H30V0H44V100H0Z"/>',
+  B:'<path fill-rule="evenodd" d="M0 0H36L44 8V42L38 50L44 58V92L36 100H0ZM14 14V40H30V14ZM14 60V86H30V60Z"/>',
+  O:'<path fill-rule="evenodd" d="M0 0H44V100H0ZM14 14V86H30V14Z"/>'
+};
+const LOGO_FACES={top:'matrix(.866 -.5 .866 .5 0 50)',left:'matrix(.866 .5 0 1 0 50)',right:'matrix(.866 -.5 0 1 86.6 100)'};
+function face(name,letters,fill){
+  const inner=letters.length===1
+    ?`<g transform="translate(22 0) scale(1.27 1)">${LOGO_LETTERS[letters]}</g>`
+    :`${LOGO_LETTERS[letters[0]]}<g transform="translate(56 0)">${LOGO_LETTERS[letters[1]]}</g>`;
+  return `<g transform="${LOGO_FACES[name]}"><g transform="translate(5 5) scale(.9)" style="fill:${fill}">${inner}</g></g>`;
+}
+function logoMarkup(top,left,right){return face('top','K',top)+face('left','KU',left)+face('right','BO',right)}
+$('kpaths').innerHTML=logoMarkup('var(--brand)','color-mix(in srgb,var(--brand) 55%,var(--brand2))','var(--brand2)');
+function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 177.2 204">${logoMarkup(t.brand,mix(t.brand,t.brand2,.45),t.brand2)}</svg>`)}
 document.addEventListener('click', event => {
   const button = event.target.closest('button,a');
   if (!button) return;
