@@ -17,7 +17,7 @@ export default {
     const page = origin + '/p/' + project.id;
     const title = project.title + ' — ' + SITE_NAME;
     const description = clip(project.summary || 'Open this project on ' + SITE_NAME + '.', 200);
-    const image = origin + '/og/' + project.id + '.png?v=' + project.stamp;
+    const image = origin + '/og/' + project.id + '.png?v=2-' + project.stamp;
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
