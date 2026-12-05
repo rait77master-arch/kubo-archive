@@ -164,8 +164,10 @@ article>a{display:flex;flex-direction:column;height:100%}
 .project-actions{margin-top:2px}
 .download-count{display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);font-size:13px}
 .download-count b{color:var(--text)}
-.share-button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid var(--line2);border-radius:12px;color:var(--text);font-size:13px;font-weight:600}
-.share-button .ico{width:16px;height:16px}
+.project-top{gap:12px;align-items:center}
+.share-button{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;margin:-6px -6px -6px 0;border:1px solid var(--line2);border-radius:12px;color:var(--muted);flex:none}
+.share-button:hover{color:var(--text)}
+.share-button .ico{width:18px;height:18px}
 .content-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .project-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .project-gallery.single{grid-template-columns:1fr}

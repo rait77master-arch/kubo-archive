@@ -292,9 +292,9 @@ async function detail(id, focus){
     :`<button type="button" class="white download-open download-locked" data-login-required="download files">${ico('discord')}<span>Log in to download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
   app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
   ${gallery}
-  <div class="panel project-head"><span class="tag" style="--accent:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</span><h1>${esc(e.title)}</h1><p class="project-summary">${esc(e.desc)}</p>${author(e,true)}
+  <div class="panel project-head"><div class="row between project-top"><span class="tag" style="--accent:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</span><button type="button" class="share-button" data-share="${id}" aria-label="Share project" title="Share">${ico('share')}</button></div><h1>${esc(e.title)}</h1><p class="project-summary">${esc(e.desc)}</p>${author(e,true)}
     ${downloadButton}
-    <div class="row between project-actions"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span><button type="button" class="share-button" data-share="${id}" aria-label="Share project">${ico('share')}<span>Share</span></button></div>${manage}</div></div>
+    <div class="row between project-actions"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
   <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p></div>
   ${commentSection(id)}</div>`;
   mountComments(id, focus)}
