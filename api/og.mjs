@@ -79,8 +79,7 @@ function card(project, picture, avatar, host) {
     h('div', { marginTop: 26, height: 2, background: 'rgba(255,255,255,.14)' }),
     h('div', { marginTop: 22 }, by));
   return h('div', { position: 'relative', width: W, height: H, background: '#000', fontFamily: 'Inter, InterCyr', overflow: 'hidden' },
-    backdrop, shade, top, bottom,
-    h('div', { position: 'absolute', left: 0, bottom: 0, width: W, height: 6, backgroundImage: `linear-gradient(90deg, transparent, ${THEME}, transparent)` }));
+    backdrop, shade, top, bottom);
 }
 
 // /og/:id.png — a 1200×630 preview card for a project.
