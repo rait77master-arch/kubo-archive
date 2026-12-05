@@ -155,7 +155,6 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.getByRole('button',{name:'Share project'}).click();
     await bob.getByText('Link copied — paste it in Discord').waitFor();
     assert.equal(await bob.evaluate(() => navigator.clipboard.readText()), origin + '/p/' + projectUrl.split('/').pop());
-    await bob.screenshot({ path:'/tmp/ogt/project-page.png' }).catch(() => {});
     await bob.getByRole('button',{name:/^Download 2 files/}).click();
     const downloads=bob.getByRole('dialog',{name:'Download Graphite HUD'});
     await downloads.getByText('downloads.example.org').first().waitFor();

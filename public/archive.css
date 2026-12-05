@@ -117,7 +117,7 @@ body.typing.chat-route>main{margin-bottom:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
 #grid:focus{outline:none}
 article{position:relative;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);transition:transform .25s,border-color .25s;animation:appear .28s ease both}
-article:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--accent,var(--brand)) 60%,transparent)}
+article:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--brand) 60%,transparent)}
 article>a{display:flex;flex-direction:column;height:100%}
 .thumb{position:relative;aspect-ratio:16/9;margin:10px 10px 0;border-radius:calc(var(--radius) - 8px);overflow:hidden;background:var(--thumb);border:1px solid var(--line);display:grid;place-items:center}
 .thumb svg{width:100%;height:100%;display:block}
@@ -164,8 +164,10 @@ article>a{display:flex;flex-direction:column;height:100%}
 .project-actions{margin-top:2px}
 .download-count{display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);font-size:13px}
 .download-count b{color:var(--text)}
-.share-button{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid var(--line2);border-radius:12px;color:var(--text);font-size:13px;font-weight:600}
-.share-button .ico{width:16px;height:16px}
+.project-top{gap:12px;align-items:center}
+.share-button{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;margin:-6px -6px -6px 0;border:1px solid var(--line2);border-radius:12px;color:var(--muted);flex:none}
+.share-button:hover{color:var(--text)}
+.share-button .ico{width:18px;height:18px}
 .content-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .project-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .project-gallery.single{grid-template-columns:1fr}
@@ -346,7 +348,7 @@ a.setting-row:hover,button.setting-row:hover{background:var(--surface2)}
 
 /* ---- effects, motion ---- */
 .backlink:hover{color:var(--text)}
-:root:not([data-mode="light"]) body:not(.no-glow) article:hover{box-shadow:var(--shadow),0 0 36px -10px color-mix(in srgb,var(--accent,var(--brand)) 55%,transparent)}
+:root:not([data-mode="light"]) body:not(.no-glow) article:hover{box-shadow:var(--shadow),0 0 36px -10px color-mix(in srgb,var(--brand) 55%,transparent)}
 body:not(.no-glow) .white{box-shadow:0 8px 22px -10px color-mix(in srgb,var(--brand) 80%,transparent)}
 body:not(.no-glow) .logo{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--text) 30%,transparent))}
 .no-motion *,.no-motion *::before,.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
