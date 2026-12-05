@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ImageResponse } from '@vercel/og';
+import sharp from 'sharp';
 import { SITE_NAME, THEME, findProject, compact, clip } from '../server/share.mjs';
 
 const W = 1200, H = 630;
@@ -17,16 +18,20 @@ function loadFonts() {
   return fonts;
 }
 
-// The project's first photo as a data URI, or '' if it cannot be used.
-async function photo(url) {
+// A photo as a JPEG data URI sized for the card, or '' if it cannot be used.
+// Any format sharp reads (WebP, AVIF, PNG, JPEG, GIF) is converted, because the renderer only reads PNG and JPEG.
+async function photo(url, width = W, height = H) {
   if (!url) return '';
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'follow' });
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'follow' });
     const type = (response.headers.get('content-type') || '').split(';')[0].trim();
-    if (!response.ok || !['image/png', 'image/jpeg', 'image/gif'].includes(type)) return '';
+    if (!response.ok || !type.startsWith('image/')) return '';
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 6_000_000) return '';
-    return `data:${type};base64,${bytes.toString('base64')}`;
+    if (bytes.length > 12_000_000) return '';
+    const jpeg = await sharp(bytes, { animated: false, limitInputPixels: 50_000_000 }).rotate()
+      .resize(width, height, { fit: 'cover', position: 'attention' }).flatten({ background: '#000' })
+      .jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    return 'data:image/jpeg;base64,' + jpeg.toString('base64');
   } catch {
     return '';
   }
@@ -53,7 +58,7 @@ function card(project, picture, avatar, host) {
         img(LOGO, { position: 'absolute', right: 70, top: 40, width: 300, height: 347, opacity: 0.16 }));
   const shade = h('div', { position: 'absolute', left: 0, top: 0, width: W, height: H,
     backgroundImage: picture
-      ? 'linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,.35) 48%, rgba(0,0,0,.92) 78%, #000 100%)'
+      ? 'linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,.55) 46%, rgba(0,0,0,.94) 72%, #000 100%)'
       : 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 100%)' });
   const top = h('div', { position: 'absolute', left: 48, top: 44, right: 48, alignItems: 'center' },
     h('div', { alignItems: 'center', padding: '10px 22px 10px 14px', borderRadius: 999, background: 'rgba(0,0,0,.6)', border: '2px solid rgba(255,255,255,.16)' },
@@ -73,7 +78,7 @@ function card(project, picture, avatar, host) {
     h('div', { flex: 1 }),
     h('div', { fontSize: 24, fontWeight: 500, color: '#9a9aa3' }, host));
   const bottom = h('div', { position: 'absolute', left: 56, right: 56, bottom: 48, flexDirection: 'column' },
-    h('div', { fontSize: titleSize, fontWeight: 800, color: '#fff', lineHeight: 1.04, letterSpacing: -2,
+    h('div', { fontSize: titleSize, fontWeight: 800, color: '#fff', lineHeight: 1.04, letterSpacing: -2, textShadow: '0 4px 24px rgba(0,0,0,.7)',
       maxHeight: titleSize * 1.04 * 2, overflow: 'hidden' }, clip(project.title, 70)),
     summary && h('div', { marginTop: 14, fontSize: 28, color: '#d4d4da', lineHeight: 1.3, maxHeight: 37, overflow: 'hidden' }, summary),
     h('div', { marginTop: 26, height: 2, background: 'rgba(255,255,255,.14)' }),
@@ -89,7 +94,7 @@ export default {
     let project = null;
     try { project = await findProject(url.searchParams.get('id')); } catch { project = null; }
     if (!project) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
-    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image), photo(project.avatar)]);
+    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image), photo(project.avatar, 96, 96)]);
     const host = (process.env.SHARE_HOST || url.host).replace(/^www\./, '');
     return new ImageResponse(card(project, picture, avatar, host), {
       width: W, height: H, fonts: fontList,
