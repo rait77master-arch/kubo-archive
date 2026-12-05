@@ -294,10 +294,18 @@ async function detail(id, focus){
   ${gallery}
   <div class="panel project-head"><span class="tag" style="--accent:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</span><h1>${esc(e.title)}</h1><p class="project-summary">${esc(e.desc)}</p>${author(e,true)}
     ${downloadButton}
-    <div class="row between project-actions"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
+    <div class="row between project-actions"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span><button type="button" class="share-button" data-share="${id}" aria-label="Share project">${ico('share')}<span>Share</span></button></div>${manage}</div></div>
   <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p></div>
   ${commentSection(id)}</div>`;
   mountComments(id, focus)}
+async function shareProject(id){
+  const e=entries.find(e=>e.id===id);if(!e)return;
+  const url=location.origin+'/p/'+id;
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:e.title+' — Kubo Archive',url});return}catch(error){if(error?.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);showToast('Link copied — paste it in Discord')}
+  catch{const field=document.createElement('textarea');field.value=url;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();
+    const ok=document.execCommand('copy');field.remove();showToast(ok?'Link copied — paste it in Discord':url,!ok)}
+}
 function openPhoto(index){
   const e=entries.find(e=>e.id===+location.hash.split('/')[2]);const src=safeImage(e?.images[index]);if(!src)return;
   $('modalBody').innerHTML=`<img class="photo-view" src="${esc(src)}" alt="" referrerpolicy="no-referrer">`;modal.showModal();
@@ -518,6 +526,7 @@ function route() {
   window.scrollTo(0, restoreScroll ? returnToListing.scroll : 0);
 }
 const iconPaths={
+  share:'<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
   bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
   organizations:'<path d="M3 20V9l9-5 9 5v11H3ZM9 20v-7h6v7"/>',
   community:'<path d="M5 3h10l4 4v14H5ZM8 11h8m-8 4h8"/>',
@@ -739,6 +748,7 @@ document.addEventListener('click', event => {
   } else if (button.dataset.page) goToPage(Number(button.dataset.page));
   else if (button.dataset.downloadOpen) openDownloads(Number(button.dataset.downloadOpen));
   else if (button.dataset.download) download(Number(button.dataset.download), Number(button.dataset.link || 0));
+  else if (button.dataset.share) shareProject(Number(button.dataset.share));
   else if (button.dataset.photo) openPhoto(Number(button.dataset.photo));
   else if (button.hasAttribute('data-manage-filters')) manageFilters();
   else if (button.hasAttribute('data-project-new')) newProject();
