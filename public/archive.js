@@ -162,9 +162,6 @@ function search() {
       <div class="chip-row"><div class="chips" id="filter" role="radiogroup" aria-label="Category"></div></div>
       <div class="list-tools">
         <div class="seg" id="sort" role="radiogroup" aria-label="Sort by">${SORTS.map(s => `<button type="button" role="radio" data-sort="${s}">${s}</button>`).join('')}</div>
-        <div class="seg seg-icon" id="layoutSwitch" role="radiogroup" aria-label="Layout">
-          <button type="button" role="radio" data-layout="grid" aria-label="Grid view">${ico('grid')}</button><button type="button" role="radio" data-layout="list" aria-label="List view">${ico('list')}</button>
-        </div>
       </div>
     </div>
   </div>`;
@@ -184,7 +181,6 @@ function refreshFilters() {
   if (state.category !== 'all' && !cats[state.category]) state.category = 'all';
   chips.innerHTML = filterChips(state);
   markSegment($('sort'), 'sort', state.sort);
-  markSegment($('layoutSwitch'), 'layout', prefs.layout);
   const row = $('archiveSearch').querySelector('.chip-row');
   const button = row.querySelector('[data-manage-filters]');
   if (isOwner() && !button) row.insertAdjacentHTML('beforeend', `<button type="button" class="chip manage-filters" data-manage-filters>${ico('pencil')}Filters</button>`);
@@ -331,7 +327,7 @@ async function download(id,link=0){
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
   }catch(error){tab?.close();if(error.status===401){$('downloadDialog').close();if(accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
-const MAX_PHOTOS=8,MAX_FILES=10,MAX_FILE=50*1024*1024,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
+const MAX_PHOTOS=8,MAX_FILES=10,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
 function photoTile(url){return `<div class="pf-photo" data-image-row><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}
 function fileRow(link={}){
   const file=link.size!=null||storedFile(link.url||'');
@@ -355,10 +351,9 @@ function projectFields(e={}){
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">2</span>Filter</h3><div class="pf-chips" role="radiogroup" aria-label="Filter">${chips}</div></section>
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">3</span>Photos<small>${MAX_PHOTOS} max · the first is the cover</small></h3>
     <div class="pf-photos" data-image-list>${(e.images||[]).map(photoTile).join('')}<label class="pf-add-photo" data-add-photo>${ico('image')}<span>Add photos</span><input type="file" accept="image/*" multiple data-upload-image hidden></label></div></section>
-  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>upload a file or paste a link</small></h3>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>paste a link · photos are the only uploads</small></h3>
     <div class="pf-files" data-link-list>${(e.links||[]).map(fileRow).join('')}</div>
-    <div class="pf-add-row"><label class="pf-add">${ico('upload')}<span><b>Upload file</b><small>up to 50 MB</small></span><input type="file" multiple data-upload-file hidden></label>
-      <button type="button" class="pf-add" data-add-link>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></div></section>
+    <div class="pf-add-row"><button type="button" class="pf-add" data-add-link>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></div></section>
   <p class="pf-note">Only share your own projects or ones you have permission to distribute.</p></div>`;
 }
 function projectPayload(form){
@@ -366,13 +361,12 @@ function projectPayload(form){
   const payload=Object.fromEntries(['title','category','summary','text'].map(k=>[k,form.get(k)||'']));
   const labels=form.getAll('link_label'),urls=form.getAll('link_url'),sizes=form.getAll('link_size');
   payload.links=urls.map((url,i)=>{const link={label:(labels[i]||'').trim()||'Download',url:url.trim()};if(sizes[i]!=='')link.size=Number(sizes[i]);return link}).filter(link=>link.url);
-  if(!payload.links.length)throw new ApiError(400,'Add at least one file or link people can download.');
+  if(!payload.links.length)throw new ApiError(400,'Add at least one download link.');
   payload.images=form.getAll('image_url').map(url=>url.trim()).filter(Boolean);
   return payload;
 }
-function uploadingRow(name,photo){
-  return photo?`<div class="pf-photo pf-busy" data-uploading><span class="spinner" aria-hidden="true"></span><small>Uploading…</small></div>`
-    :`<div class="pf-file" data-uploading><span class="file-type" aria-hidden="true">${ico('upload')}</span><div class="pf-file-main"><b class="pf-file-name">${esc(name)}</b><span class="progress"><i></i></span></div><small class="pf-percent">0%</small></div>`;
+function uploadingRow(){
+  return `<div class="pf-photo pf-busy" data-uploading><span class="spinner" aria-hidden="true"></span><small>Uploading…</small></div>`;
 }
 // Phone photos are often over the 4 MB limit: scale them down in the browser first.
 async function preparePhoto(file){
@@ -388,7 +382,7 @@ async function preparePhoto(file){
 }
 async function uploadPhoto(file,list){
   const add=list.querySelector('[data-add-photo]');
-  add.insertAdjacentHTML('beforebegin',uploadingRow(file.name,true));
+  add.insertAdjacentHTML('beforebegin',uploadingRow());
   const tile=add.previousElementSibling;
   try{
     const photo=await preparePhoto(file);
@@ -399,31 +393,6 @@ async function uploadPhoto(file,list){
     const {url}=await responseData(response);
     tile.outerHTML=photoTile(url);
   }catch(error){tile.remove();showToast(error.message,true)}
-}
-function sendFile(url,file,progress){
-  return new Promise((resolve,reject)=>{
-    const request=new XMLHttpRequest();
-    request.open('PUT',url);
-    request.setRequestHeader('x-upsert','false');
-    request.upload.onprogress=event=>{if(event.lengthComputable)progress(event.loaded/event.total)};
-    request.onload=()=>request.status>=200&&request.status<300?resolve():reject(new ApiError(request.status,request.status===413?'This file is over the storage size limit.':'The upload failed. Please try again.'));
-    request.onerror=()=>reject(new ApiError(503,'The upload failed. Check your connection.'));
-    const body=new FormData();body.append('cacheControl','3600');body.append('',file);
-    request.send(body);
-  });
-}
-async function uploadFile(file,list){
-  if(file.size>MAX_FILE){showToast(`${file.name} is over 50 MB. Upload it elsewhere and add a link.`,true);return}
-  if(!file.size){showToast(`${file.name} is empty.`,true);return}
-  list.insertAdjacentHTML('beforeend',uploadingRow(file.name,false));
-  const row=list.lastElementChild;
-  try{
-    await sessionReady;
-    const ticket=await responseData(await apiFetch(apiUrl('file_upload'),{method:'POST',headers:{'Content-Type':'application/json','X-Kubo-CSRF':csrfToken},body:JSON.stringify({name:file.name,size:file.size})},20000));
-    await sendFile(ticket.uploadUrl,file,share=>{const p=Math.round(share*100);row.querySelector('.progress i').style.width=p+'%';row.querySelector('.pf-percent').textContent=p+'%'});
-    const label=file.name.replace(/\.[^.]{1,8}$/,'').slice(0,40)||'Download';
-    row.outerHTML=fileRow({label,url:ticket.url,size:file.size});
-  }catch(error){row.remove();showToast(error.message,true)}
 }
 $('actionFields').addEventListener('click',event=>{
   const button=event.target.closest('button');if(!button)return;
@@ -437,11 +406,6 @@ $('actionFields').addEventListener('change',async event=>{
     const room=MAX_PHOTOS-list.querySelectorAll('[data-image-row],[data-uploading]').length;
     if(files.length>room)showToast(`Up to ${MAX_PHOTOS} photos.`,true);
     for(const file of files.slice(0,Math.max(0,room)))await uploadPhoto(file,list);
-  }else if(input.matches('[data-upload-file]')&&input.files.length){
-    const list=$('actionFields').querySelector('[data-link-list]');const files=[...input.files];input.value='';
-    const room=MAX_FILES-list.children.length;
-    if(files.length>room)showToast(`Up to ${MAX_FILES} downloads.`,true);
-    await Promise.all(files.slice(0,Math.max(0,room)).map(file=>uploadFile(file,list)));
   }
 });
 
@@ -594,19 +558,23 @@ function loadLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key)
 function saveLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 
 const SETTINGS_KEY = 'kubo-settings-v1';
-const DEFAULT_THEME = 'graphite';
-const DEFAULT_PREFS = {glow:true,motion:true,theme:DEFAULT_THEME,mode:'dark',layout:'grid',size:'m',sort:'Newest',counts:true,enter:true,times:true};
+const DEFAULT_THEME = 'black';
+const DEFAULT_PREFS = {glow:true,motion:true,theme:DEFAULT_THEME,mode:'dark',size:'m',sort:'Newest',counts:true,enter:true,times:true};
 const savedPrefs = loadLocal(SETTINGS_KEY, {});
-// "Compact cards" became the list layout on Home.
-if (savedPrefs.compact && !savedPrefs.layout) savedPrefs.layout = 'list';
+// Home has a single grid layout now; older saves may still carry the list switch.
 delete savedPrefs.compact;
+delete savedPrefs.layout;
 // The previous version used Kubo as its default and did not track theme selection separately.
 let prefs = {...DEFAULT_PREFS,...savedPrefs};
 if (!savedPrefs.graphiteDefault && prefs.theme === 'kubo') prefs.theme = DEFAULT_THEME;
+// Graphite was the default until Black replaced it; move people who never chose another theme.
+if (!savedPrefs.blackDefault && prefs.theme === 'graphite') prefs.theme = DEFAULT_THEME;
 prefs.graphiteDefault = true;
+prefs.blackDefault = true;
 saveLocal(SETTINGS_KEY, prefs);
 
 const THEMES=[
+{id:'black',name:'Black',bg:'#000000',surface:'#0f0f10',surface2:'#18181a',brand:'#f4f4f5',brand2:'#a1a1aa',text:'#f7f7f8',muted:'#a3a3ab',on:'#000000'},
 {id:'kubo',name:'Kubo',bg:'#101433',surface:'#182050',surface2:'#1e2860',brand:'#5b7cff',brand2:'#b45cff',text:'#f4f6ff',muted:'#9fa8e0',on:'#fff'},
 {id:'grape',name:'Grape',bg:'#1a0a2e',surface:'#2a1248',surface2:'#341a5a',brand:'#c04cff',brand2:'#ff4fd8',text:'#fbf3ff',muted:'#c4a3e6',on:'#fff'},
 {id:'ocean',name:'Ocean',bg:'#06172b',surface:'#0c2742',surface2:'#12334f',brand:'#1ea7ff',brand2:'#2ef2c8',text:'#effaff',muted:'#8fc3dd',on:'#03121f'},
@@ -642,7 +610,7 @@ function deepen(c,bg,min){let out=c;for(let t=.05;contrast(out,bg)<min&&t<=1;t+=
 function palette(t,mode=effectiveMode()){
   if(mode!=='light')return t;
   const bg=mix('#f6f6f8',t.brand,.06),surface='#ffffff',surface2=mix('#eeeef2',t.brand,.1);
-  // Near-grey accents (Graphite, Classic) turn almost black so buttons keep their weight on white.
+  // Near-grey accents (Black, Graphite, Classic) turn almost black so buttons keep their weight on white.
   const grey=c=>{const v=rgb(c);return Math.max(...v)-Math.min(...v)<40};
   const brand=grey(t.brand)?mix(t.brand,'#000000',.86):deepen(t.brand,'#ffffff',4.5),brand2=grey(t.brand2)?mix(t.brand2,'#000000',.6):deepen(t.brand2,'#ffffff',3);
   return {...t,bg,surface,surface2,brand,brand2,text:mix('#14141a',t.bg,.3),muted:deepen(mix('#5c5c66',t.brand,.15),bg,4.6),on:contrast('#ffffff',brand)>=4.5?'#ffffff':'#111111'};
@@ -687,12 +655,11 @@ function refreshThemeViews(){
 function applyPrefs(){
   applyTheme();
   const b=document.body.classList;
-  b.toggle('no-glow',!prefs.glow);b.toggle('no-motion',!prefs.motion);b.toggle('layout-list',prefs.layout==='list');
+  b.toggle('no-glow',!prefs.glow);b.toggle('no-motion',!prefs.motion);
   b.toggle('no-counts',!prefs.counts);b.toggle('no-times',!prefs.times);
   document.documentElement.dataset.size=['s','m','l'].includes(prefs.size)?prefs.size:'m';
 }
 function setPref(key,value){prefs[key]=value;saveLocal(SETTINGS_KEY,prefs);applyPrefs()}
-function setLayout(layout){setPref('layout',layout);markSegment($('layoutSwitch'),'layout',layout)}
 
 function switchRow(key,title,description=''){
   return `<label class="setting-row"><span class="grow"><b>${title}</b>${description?`<small>${description}</small>`:''}</span><input type="checkbox" role="switch" class="switch" ${prefs[key]?'checked':''} data-pref="${key}"></label>`;
@@ -783,9 +750,8 @@ document.addEventListener('click', event => {
   else if (button.dataset.size) { setPref('size', button.dataset.size); markSegment(button.closest('.seg'), 'size', button.dataset.size); }
   else if (button.dataset.category) updateFilters({category:button.dataset.category});
   else if (button.dataset.sort) updateFilters({sort:button.dataset.sort});
-  else if (button.dataset.layout) setLayout(button.dataset.layout);
   else if (button.hasAttribute('data-reset-settings')) {
-    prefs = {...DEFAULT_PREFS,graphiteDefault:true};
+    prefs = {...DEFAULT_PREFS,graphiteDefault:true,blackDefault:true};
     saveLocal(SETTINGS_KEY,prefs);
     applyPrefs();
     settingsPage();

@@ -137,15 +137,6 @@ article>a{display:flex;flex-direction:column;height:100%}
   .grid.bento>article:first-child .thumb{aspect-ratio:auto;flex:1;min-height:280px}
   .grid.bento>article:first-child .body h3{font-size:26px}
 }
-/* list layout (Home's list switch) */
-.layout-list .grid,.layout-list .grid.bento{grid-template-columns:1fr;gap:10px}
-.layout-list .grid>article{grid-column:auto!important;grid-row:auto!important}
-.layout-list article>a{flex-direction:row;align-items:center}
-.layout-list .thumb,.layout-list .grid.bento>article:first-child .thumb{width:112px;min-height:0;aspect-ratio:4/3;flex:none;margin:8px}
-.layout-list .body{padding:8px 14px 8px 4px;gap:3px;min-width:0}
-.layout-list .body h3,.layout-list .grid.bento>article:first-child .body h3{font-size:17px}
-.layout-list .foot{border:0;padding-top:2px}
-.layout-list article:hover{transform:none}
 .no-counts .card-vote-counts{display:none}
 #app.route-in{animation:route-in .34s var(--ease) backwards}
 @keyframes route-in{from{opacity:0;transform:translateY(10px)}}

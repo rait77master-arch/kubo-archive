@@ -230,11 +230,9 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },danNew),403);
     await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },cara));
     assert.equal((await reply(app.get('catalog'))).categories.find(c=>c.slug==='tools').name,'Utilities');
-    const ticket=await reply(app.write('file_upload',{ name:'My Mod (1.20).jar', size:1024 },danNew));
-    assert.match(ticket.uploadUrl,/upload\/sign\/project-files\/.+My-Mod-1\.20-\.jar\?token=fixture$/);
-    assert.match(ticket.url,/object\/public\/project-files\/.+\?download=My-Mod-1\.20-\.jar$/);
-    await reply(app.write('file_upload',{ name:'big.zip', size:60*1024*1024 },danNew),413);
-    await reply(app.write('file_upload',{ name:'x.zip', size:10 },alice),403);
+    // Downloads are links only: the file upload endpoint is gone (photos are the only uploads).
+    assert.ok((await app.write('file_upload',{ name:'My Mod.jar', size:1024 },danNew)).status>=400);
+    const ticket={ url:'https://example.org/my-mod.jar' };
     const made=await create('project_create',{ title:'Upload', category:'tools', summary:'s', text:'t',
       links:[{ label:'Jar', url:ticket.url, size:1024 }], images:[] },danNew);
     assert.equal((await projects()).find(p=>p.id===made.id).links[0].size,1024);
