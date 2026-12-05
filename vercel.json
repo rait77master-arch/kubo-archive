@@ -6,6 +6,14 @@
     {
       "source": "/api/auth/callback",
       "destination": "/api/auth"
+    },
+    {
+      "source": "/p/:id(\\d+)",
+      "destination": "/api/share?id=:id"
+    },
+    {
+      "source": "/og/:id(\\d+).png",
+      "destination": "/api/og?id=:id"
     }
   ],
   "headers": [
@@ -30,5 +38,11 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/og.mjs": {
+      "includeFiles": "server/fonts/**",
+      "memory": 1024
+    }
+  }
 }
