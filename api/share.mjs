@@ -1,4 +1,4 @@
-import { SITE_NAME, findProject, clip } from '../server/share.mjs';
+import { SITE_NAME, THEME, findProject, clip } from '../server/share.mjs';
 
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 
@@ -21,7 +21,7 @@ export default {
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<meta name="theme-color" content="${esc(project.color)}">
+<meta name="theme-color" content="${THEME}">
 <link rel="canonical" href="${esc(page)}">
 <link rel="icon" href="/kubo-logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">

@@ -1,6 +1,8 @@
 import { rpc } from './database.mjs';
 
 export const SITE_NAME = 'Kubo Archive';
+// Brand color of the site's default Black theme, used for every glow and accent.
+export const THEME = '#f4f4f5';
 const HEX = /^#[0-9a-f]{6}$/i;
 
 // Reads one published project and its filter from the public catalog.
@@ -19,6 +21,7 @@ export async function findProject(rawId) {
     color: HEX.test(category?.color || '') ? category.color : '#ffffff',
     version: String(project.version || ''),
     author: project.author?.name || '',
+    avatar: httpsUrl(project.author?.avatarUrl) ? project.author.avatarUrl.replace(/\.webp(?=\?|$)/, '.png') : '',
     downloads: Number(project.downloads) || 0,
     files: Array.isArray(project.links) ? project.links.length : 0,
     image: (Array.isArray(project.images) ? project.images : []).find(httpsUrl) || '',
