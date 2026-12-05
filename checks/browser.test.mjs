@@ -44,7 +44,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   await t.test('preserves archive search, navigation, details, download and theme settings', async () => {
     await alice.goto(origin);
     await alice.getByRole('heading',{ name:'Welcome to Kubo Archive' }).waitFor();
-    assert.equal(await alice.locator('html').getAttribute('data-theme'),'graphite');
+    assert.equal(await alice.locator('html').getAttribute('data-theme'),'black');
     await alice.getByText('No projects yet.',{exact:true}).waitFor();
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
     const tabs=alice.getByRole('navigation',{ name:'Main' });
@@ -64,14 +64,10 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     assert.equal(await alice.locator('html').getAttribute('data-mode'),'light');
     await tabs.getByRole('link',{ name:'Settings' }).click();
     await alice.getByRole('button',{ name:/^Reset settings/ }).click();
-    assert.equal(await alice.locator('html').getAttribute('data-theme'),'graphite');
+    assert.equal(await alice.locator('html').getAttribute('data-theme'),'black');
     assert.equal(await alice.locator('html').getAttribute('data-mode'),'dark');
     await tabs.getByRole('link',{ name:'Home' }).click();
-    await alice.getByRole('radio',{ name:'List view' }).click();
-    assert.ok(await alice.locator('body').evaluate(body => body.classList.contains('layout-list')));
-    await alice.reload();
-    assert.equal(await alice.getByRole('radio',{ name:'List view' }).getAttribute('aria-checked'),'true');
-    await alice.getByRole('radio',{ name:'Grid view' }).click();
+    assert.equal(await alice.getByRole('radiogroup',{ name:'Layout' }).count(),0);
   });
   await t.test('signs in, displays Discord avatars and opens the profile dialog', async () => {
     for (const page of [alice,bob]) {

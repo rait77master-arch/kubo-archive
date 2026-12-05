@@ -31,28 +31,6 @@ export async function uploadImage(name, type, bytes) {
   return new URL('/storage/v1/object/public/project-images/' + name, url).href;
 }
 
-// One-time upload URL for the public project-files bucket; the browser sends the file itself.
-export async function signedFileUpload(path, fileName) {
-  const { url, auth } = supabase();
-  let response;
-  try {
-    response = await fetch(new URL('/storage/v1/object/upload/sign/project-files/' + path, url), {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: '{}',
-      signal: AbortSignal.timeout(8000), redirect: 'error'
-    });
-  } catch {
-    throw new HttpError(503, 'Could not prepare the upload. Please try again.');
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok || typeof data?.url !== 'string' || !data.url.startsWith('/object/upload/sign/')) {
-    console.error('Supabase signed upload failed', response.status);
-    throw new HttpError(503, 'Could not prepare the upload. Please try again.');
-  }
-  const publicUrl = new URL('/storage/v1/object/public/project-files/' + path, url);
-  publicUrl.searchParams.set('download', fileName);
-  return { uploadUrl: new URL('/storage/v1' + data.url, url).href, url: publicUrl.href };
-}
-
 export async function rpc(name, args) {
   const { url, key } = supabase();
 

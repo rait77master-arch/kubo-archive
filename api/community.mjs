@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { rpc, resolveProfile, uploadImage, signedFileUpload } from '../server/database.mjs';
+import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
 import { HttpError, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,7 +114,6 @@ const projectActions = new Set(['project_create','project_update','project_delet
 const roleActions = new Set(['role_create','role_update','role_delete','role_move']);
 const PERMISSIONS = ['users','reports','content','ban','roles','projects'];
 const ROLE_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const MAX_FILE = 50 * 1024 * 1024;
 
 function color(value) {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : invalid('color');
@@ -129,13 +128,6 @@ function roleFields(body) {
   const permissions = list(body.permissions ?? [], 'permissions', PERMISSIONS.length)
     .map(item => choice(item, PERMISSIONS, 'permission'));
   return { name: text(body.name, 'role name', 30), color: color(body.color), permissions: [...new Set(permissions)] };
-}
-
-// Keeps a readable, URL-safe file name; the random folder keeps uploads apart.
-function storedFileName(name) {
-  const clean = String(name).normalize('NFKD').replace(/[^\w.\-]+/g, '-').replace(/-{2,}/g, '-')
-    .replace(/^[-.]+|[-.]+$/g, '').slice(-80);
-  return clean && /[a-z0-9]/i.test(clean) ? clean : 'file';
 }
 
 async function parseBody(request) {
@@ -315,24 +307,6 @@ export default {
         const image = await readImage(request);
         const name = new Date().toISOString().slice(0, 7) + '/' + randomBytes(16).toString('hex') + '.' + image.extension;
         return json({ url: await uploadImage(name, image.type, image.bytes) });
-      }
-      if (request.method === 'POST' && action === 'file_upload') {
-        // Download files go straight from the browser to storage through a one-time signed URL,
-        // so large files never pass through the Vercel function.
-        requireCsrf(request, sessionToken(request));
-        const body = await parseBody(request);
-        const name = text(body.name, 'file name', 200);
-        if (!Number.isInteger(body.size) || body.size < 1) invalid('file size');
-        if (body.size > MAX_FILE) throw new HttpError(413, 'Files must be 50 MB or smaller. Use a link for bigger files.');
-        const { profile } = await resolveProfile(request);
-        if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
-        if (!await rpc('kubo_can', { actor: profile.id, permission: 'projects' })) throw new HttpError(403, 'Your role does not allow uploading files.');
-        if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'files', maximum: 30, seconds: 60 })) {
-          throw new HttpError(429, 'Too many uploads. Please wait a minute.');
-        }
-        const file = storedFileName(name);
-        const path = new Date().toISOString().slice(0, 7) + '/' + randomBytes(12).toString('hex') + '/' + file;
-        return json(await signedFileUpload(path, file));
       }
       if (request.method === 'POST') {
         requireCsrf(request, sessionToken(request));
