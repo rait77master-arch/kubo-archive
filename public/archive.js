@@ -264,6 +264,7 @@ function showListing(route) {
   refreshFilters();
   grid();
   loadArchiveRatings();
+  loadDiscordInfo();
 }
 document.addEventListener('click', event => {
   if (event.target.closest('a[href^="#/entry/"],.card[data-href]') && $('grid')) {
