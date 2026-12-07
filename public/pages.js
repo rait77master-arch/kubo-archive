@@ -23,7 +23,7 @@ $('sideMenu').addEventListener('click', event => {
   else if (event.target.closest('a[href^="#/"],[data-project-new],[data-manage-filters],[data-profile-id],[data-login]')) $('sideMenu').close();
 });
 
-// ---- home: Discord banner and announcement ----
+// ---- home: Discord banner ----
 function discordBanner() {
   const channels = ['announcements', 'general', 'drops', 'support'];
   const windows = channels.map((name, k) => `<div class="mw"><div class="mh"><i></i><i></i><i></i><b># ${name}</b></div>${[0, 1, 2].map(j =>
@@ -35,13 +35,6 @@ function discordBanner() {
     <div class="dmid"><small>Community · Discord</small><h3>Join the Kubo Discord server</h3><p>Drops, updates and support from the community.</p></div>
     <a class="dcta" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')}<span>Join Kubo Discord</span>${ico('link')}</a>
   </section>`;
-}
-function renderAnnouncement() {
-  const node = $('announcement');
-  if (!node) return;
-  const newest = [...entries].sort((a, b) => b.date - a.date)[0];
-  node.hidden = !newest;
-  if (newest) node.innerHTML = `<span class="aic">${ico('megaphone')}</span><p><a href="#/entry/${newest.id}"><b>${esc(newest.title)}</b></a> is the newest project — ${esc(newest.desc)}</p>`;
 }
 
 // ---- dropdowns and whole-card links ----

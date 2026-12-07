@@ -135,17 +135,16 @@ function reportLoginResult() {
 function author(e,interactive=false){const role=e.author?roleBadge(e.author):'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
 function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
 function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
-function slugOf(e){return (e.title||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').split('-')[0]||'project'}
 function placeholder(e){return `<span class="ph-logo">${logoSvg()}</span>`}
 function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:placeholder(e)}
 function daysAgo(date){const d=Math.floor((Date.now()-date)/86400000);return d<1?'today':d+'d'}
 function card(e){const rating=entryRating(e),href='#/entry/'+e.id,files=e.links.length;
   return `<article class="card" data-href="${href}" style="--accent:${cat(e.c)[1]}">
   <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${thumbMarkup(e)}<span class="th-tag">${esc(cat(e.c)[0])}</span></a>
-  <div class="cb"><div class="path">${esc(e.c)}/${esc(slugOf(e))} · ${files} ${files===1?'file':'files'}</div>
-    <h3><a href="${href}">${esc(e.title)}</a></h3><p class="desc">${esc(e.desc)}</p>
-    <div class="stx"><span class="au">${avatarMarkup(e.author)}<b>${esc(e.author?.name||'Former member')}</b>${e.author?roleBadge(e.author):''}</span><span class="st-right"><span title="Downloads">${ico('download')}${fmt(e.downloads)}</span><span>${daysAgo(e.date)}</span></span></div>
-    <div class="cf">${files?`<button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button>`:''}${voteControls(rating,'post',e.id,'Rating for '+e.title)}</div></div></article>`}
+  <div class="cb"><h3><a href="${href}">${esc(e.title)}</a></h3><p class="desc">${esc(e.desc)}</p>
+    <div class="cmeta"><span class="cauthor">${avatarMarkup(e.author)}<span class="cauthor-name"><b>${esc(e.author?.name||'Former member')}</b>${e.author?roleBadge(e.author):''}</span></span>
+      <span class="cstats"><span class="cstat" title="Downloads" aria-label="${fmt(e.downloads)} downloads">${ico('download')}${fmt(e.downloads)}</span><span class="cstat cstat-time">${daysAgo(e.date)}</span></span></div>
+    <div class="cf">${voteControls(rating,'post',e.id,'Rating for '+e.title)}${files?`<button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button>`:''}</div></div></article>`}
 function isAdmin(){return can('projects')}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 async function loadCatalog(force=false){
@@ -228,7 +227,6 @@ function grid() {
   const offset = (state.page - 1) * PAGE_SIZE;
   const visible = list.slice(offset, offset + PAGE_SIZE);
   if ($('visibleCount')) $('visibleCount').textContent = fmt(list.length);
-  renderAnnouncement();
   $('grid').innerHTML = visible.map(card).join('') ||
     `<p class="community-empty">${catalogLoaded ? (entries.length ? 'No matching projects.' : 'No projects yet.') : 'Loading projects…'}</p>`;
   $('pageStatus').textContent = visible.length
@@ -259,7 +257,6 @@ function showListing(route) {
   }
   app.innerHTML = `<h1 class="sr-only">${route ? esc(cats[route]?.[0] || 'All uploads') : 'Kubo Archive'}</h1>
     <div class="home-col">${search()}
-    <div class="ann" id="announcement" hidden></div>
     ${discordBanner()}
     <p id="pageStatus" class="sr-only" role="status"></p>
     <div class="grid" id="grid" role="region" aria-label="Archive results" tabindex="-1"></div>
