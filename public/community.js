@@ -167,6 +167,7 @@ function personButton(profile, withName = true) {
     ${withName ? `<span>${esc(profile.name)}</span>` : ''}</button>`;
 }
 
+let lastProfile = null;
 function openProfile(profileId) {
   toggleMenu(false);
   profileRequest?.abort();
@@ -186,8 +187,10 @@ function openProfile(profileId) {
     $('profileName').textContent = profile.name;
     profileDialog.style.setProperty('--role', roleColor(profile));
     const above = !own && myRank() > (profile.rank ?? 0);
+    lastProfile = profile;
     const actions = [
-      above && can('roles') ? hubButton('profile-role', 'key', 'Change role', profileId) : '',
+      !own && isOwner() && profile.role !== 'owner' ? hubButton('profile-edit-role', 'pencil', 'Edit role', profileId)
+        : above && can('roles') ? hubButton('profile-role', 'key', 'Change role', profileId) : '',
       above && can('ban') ? hubButton('profile-ban', 'ban', 'Ban', profileId, 'danger') : '',
       above && can('ban') ? hubButton('profile-unban', 'check', 'Lift ban', profileId) : ''
     ].join('');
@@ -195,7 +198,6 @@ function openProfile(profileId) {
       <small>Joined ${esc(new Date(profile.createdAt).toLocaleDateString())}</small></div>
       <dl class="profile-stats">${[['Comments',profile.comments,'comment'],['Messages',profile.messages,'message'],['Reputation',profile.reputation,'up']]
         .map(([label,value,icon]) => `<div>${ico(icon)}<dd>${fmt(value)}</dd><dt>${label}</dt></div>`).join('')}</dl>
-      ${own ? manageHub() : ''}
       ${actions ? `<div class="hub-actions">${actions}</div>` : ''}`;
   }).catch(error => {
     if (request === profileRequest && !request.signal.aborted && profileDialog.open) {
@@ -207,22 +209,6 @@ profileDialog.addEventListener('close', () => profileRequest?.abort());
 
 function hubButton(action, icon, label, value = '', tone = '') {
   return `<button type="button" class="hub-action ${tone}" data-community-action="${action}" data-value="${esc(value)}">${ico(icon)}<span>${label}</span></button>`;
-}
-
-// The signed-in person's control centre: every tool their role allows, in one place.
-function manageHub() {
-  const tiles = [
-    can('projects') && ['project','plus','Add project','Publish to the archive'],
-    can('requests') && ['#/requests','request','Requests','Review what people asked for'],
-    can('users') && ['#/accounts','users','Accounts','Activity, roles, bans'],
-    can('reports') && ['#/moderation','moderation','Moderation','Reports and history'],
-    isOwner() && ['#/roles','key','Roles','Names and permissions'],
-    isOwner() && ['filters','tag','Filters','Catalog categories'],
-    ['#/settings','settings','Settings','Theme and preferences']
-  ].filter(Boolean);
-  return `<section class="hub"><h3 class="hub-title">${tiles.length > 1 ? 'Manage' : 'Quick links'}</h3><div class="hub-grid">
-    ${tiles.map(([target, icon, title, text]) => `<button type="button" class="hub-tile" data-hub="${esc(target)}"><span class="row-icon">${ico(icon)}</span>
-      <span class="hub-text"><b>${title}</b><small>${text}</small></span></button>`).join('')}</div></section>`;
 }
 
 function communityButton(action, label, value = '', extra = '') {
@@ -686,6 +672,9 @@ document.addEventListener('click', event => {
     case 'role-delete': deleteRole(value); break;
     case 'role-up': moveRole(value, 'up'); break;
     case 'role-down': moveRole(value, 'down'); break;
+    case 'profile-edit-role':
+      if (lastProfile?.id === value) editMember(lastProfile);
+      break;
     case 'profile-ban':
     case 'profile-unban':
     case 'profile-role':
