@@ -206,6 +206,18 @@ function refreshThemePicker() {
   picker.querySelector('.thsn small').textContent = t.group + (t.id === 'black' ? ' · default' : '');
   picker.querySelectorAll('.thr').forEach(button => button.setAttribute('aria-checked', String(button.dataset.theme === t.id)));
 }
+function manageTiles() {
+  return [
+    isAdmin() && ['data-project-new', 'plus', 'Add project', 'Publish to the archive'],
+    can('requests') && ['href="#/requests"', 'request', 'Requests', 'Review what people asked for'],
+    can('reports') && ['href="#/moderation"', 'moderation', 'Moderation', 'Reports and history'],
+    can('users') && ['href="#/accounts"', 'users', 'Accounts', 'Activity, roles and bans'],
+    isOwner() && ['href="#/roles"', 'key', 'Roles', 'Names and permissions'],
+    isOwner() && ['data-manage-filters', 'tag', 'Filters', 'Catalog categories']
+  ].filter(Boolean).map(([attr, icon, title, text]) => attr.startsWith('href')
+    ? `<a class="set-tile" ${attr}><span class="row-icon">${ico(icon)}</span><span><b>${title}</b><small>${text}</small></span></a>`
+    : `<button type="button" class="set-tile" ${attr}><span class="row-icon">${ico(icon)}</span><span><b>${title}</b><small>${text}</small></span></button>`).join('');
+}
 function renderSettings() {
   const p = accountProfile;
   const profile = p
@@ -215,9 +227,11 @@ function renderSettings() {
         <label class="fl"><span>About <i>optional</i></span><textarea name="bio" maxlength="160" rows="3" placeholder="A few words about you">${esc(p.bio || '')}</textarea></label>
         <div class="pff"><small id="bioCount">${(p.bio || '').length}/160</small><button type="submit" class="white">Save profile</button></div></form>`
     : `<div class="srow"><div><b>You're browsing as a guest</b><small>Log in to set up your profile.</small></div><button type="button" class="white" data-login>Log in with Discord</button></div>`;
+  const tiles = p ? manageTiles() : '';
   app.innerHTML = `<div class="detail settings-page"><h1>Settings</h1>
     <section class="box"><h2 class="box-title">Profile</h2>${profile}</section>
     <section class="box"><h2 class="box-title">Theme</h2>${themePicker()}</section>
+    ${tiles ? `<section class="box"><h2 class="box-title">Manage</h2><div class="set-tiles">${tiles}</div></section>` : ''}
     <section class="box"><h2 class="box-title">Community</h2><a class="srow srow-link" href="${discordInvite}" target="_blank" rel="noopener noreferrer"><div><b>Discord server</b><small>Updates, drops and support</small></div>${ico('link')}</a></section>
     ${p ? `<section class="box"><h2 class="box-title">Account</h2><div class="srow"><div><b>Log out</b><small>You can log back in with Discord anytime.</small></div><button type="button" data-settings-logout>Log out</button></div></section>` : ''}</div>`;
 }
@@ -252,8 +266,12 @@ app.addEventListener('submit', async event => {
 // ---- users: everyone sees members, the owner can edit each person's role ----
 let membersQuery = '', membersTimer = 0, memberList = [];
 function memberCard(person) {
-  return `<button type="button" class="ucard" data-profile-id="${esc(person.id)}" aria-haspopup="dialog" aria-label="View profile for ${esc(person.name)}" style="--role:${roleColor(person)}">${avatarMarkup(person)}
-    <span class="nm"><b>${esc(person.name)}</b><span>${roleBadge(person)}</span><small>Joined ${esc(new Date(person.createdAt).toLocaleDateString())}</small></span>${ico('chevron')}</button>`;
+  const editable = isOwner() && person.role !== 'owner' && person.id !== accountProfile?.id;
+  const bannable = can('ban') && person.id !== accountProfile?.id && myRank() > (person.rank ?? 0);
+  return `<article class="ucard" style="--role:${roleColor(person)}">${personButton(person, false)}
+    <div class="nm"><b>${esc(person.name)}</b><div>${roleBadge(person)}</div><small>Joined ${esc(new Date(person.createdAt).toLocaleDateString())}</small></div>
+    ${editable || bannable ? `<div class="uacts">${editable ? `<button type="button" class="upen" data-edit-member="${esc(person.id)}" aria-label="Edit ${esc(person.name)}">${ico('pencil')}</button>` : ''}${bannable
+      ? `<button type="button" class="upen danger" data-community-action="profile-ban" data-value="${esc(person.id)}" aria-label="Ban ${esc(person.name)}">${ico('ban')}</button>` : ''}</div>` : ''}</article>`;
 }
 async function loadMembers(signal, cursor) {
   const node = $('membersList');
@@ -274,13 +292,11 @@ async function loadMembers(signal, cursor) {
 }
 async function showMembers() {
   const signal = activePage.signal;
-  pageShell('Users', '<div class="row" id="usersTools"></div>', `<p class="page-sub" id="membersTotal"></p>
+  pageShell('Users', '', `<p class="page-sub" id="membersTotal"></p>
     <label class="searchfield users-filter">${ico('search')}<input id="membersSearch" type="search" aria-label="Search users" placeholder="Search users" maxlength="80" value="${esc(membersQuery)}"></label>
     <div id="membersList" class="ugrid">${skeleton(4)}</div>`);
   await sessionReady;
   if (signal.aborted) return;
-  $('usersTools').innerHTML = (can('reports') ? `<a class="pill-button" href="#/moderation">${ico('moderation')}<span>Reports</span></a>` : '')
-    + (isOwner() ? `<a class="pill-button" href="#/roles">${ico('key')}<span>Roles</span></a>` : '');
   loadMembers(signal).catch(error => pageError($('membersList'), error, route));
 }
 app.addEventListener('input', event => {
@@ -289,7 +305,8 @@ app.addEventListener('input', event => {
   clearTimeout(membersTimer);
   membersTimer = setTimeout(() => loadMembers(activePage.signal).catch(error => pageError($('membersList'), error, route)), 250);
 });
-async function editMember(person) {
+async function editMember(id) {
+  const person = memberList.find(m => m.id === id);
   if (!person || !isOwner()) return;
   let roles;
   try { roles = await apiGet('roles'); } catch (error) { reportActionError(error); return; }
@@ -318,12 +335,12 @@ async function editMember(person) {
     }
     if (key !== person.role) await apiWrite('set_role', { profileId: person.id, role: key, reason: 'Changed on the Users page' });
     return name;
-  }, name => {
-    showToast(`${person.name} is now ${name}`);
-    if (profileDialog.open) openProfile(person.id);
-    if (currentPage() === 'users') loadMembers(activePage.signal).catch(() => {});
-  });
+  }, name => { showToast(`${person.name} is now ${name}`); if (currentPage() === 'users') loadMembers(activePage.signal).catch(() => {}); });
 }
+document.addEventListener('click', event => {
+  const edit = event.target.closest('[data-edit-member]');
+  if (edit) editMember(edit.dataset.editMember);
+});
 
 // ---- requests: members send one, staff with "Review requests" see the inbox ----
 const REQUEST_TABS = [['new', 'New'], ['accepted', 'Accepted'], ['done', 'Done'], ['declined', 'Declined']];
@@ -429,46 +446,24 @@ app.addEventListener('submit', async event => {
   } catch (err) { button.disabled = false; if (err.status === 401) reportActionError(err); else fail(err.message); }
 });
 
-// ---- rules and credits: the owner edits both ----
-let pageItems = { rules: [], credits: [] };
-const editButton = key => isOwner() ? `<button type="button" class="pill-button" data-edit-page="${key}">${ico('pencil')}<span>Edit</span></button>` : '';
-function rulesMarkup(items) {
-  return items.length ? `<div class="box rules">${items.map((r, i) => `<div class="rule"><span>${String(i + 1).padStart(2, '0')}</span><div><b>${esc(r.title)}</b>${r.text ? `<p>${esc(r.text)}</p>` : ''}</div></div>`).join('')}</div>`
-    : '<p class="community-empty">No rules yet.</p>';
-}
-function creditCard(c) {
-  const photo = c.image ? `<span class="profile-avatar"><img src="${esc(c.image)}" alt="" referrerpolicy="no-referrer" decoding="async"></span>`
-    : `<span class="profile-avatar">${initials(c.title)}</span>`;
-  const body = `${photo}<b>${esc(c.title)}</b>${c.text ? `<p>${esc(c.text)}</p>` : ''}${c.link ? `<small class="cc-link">${ico('link')}${esc(new URL(c.link).hostname)}</small>` : ''}`;
-  return c.link ? `<a class="cc cc-linked" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<div class="cc">${body}</div>`;
-}
-async function loadPage(key, signal) {
-  const items = await apiGet('page', { key }, { signal });
-  pageItems[key] = items;
-  return items;
-}
-async function showRules() {
-  const signal = activePage.signal;
-  pageShell('Rules', '<span id="pageTools"></span>', `<p class="page-sub">Keep Kubo a good place for everyone.</p><div id="rulesList">${skeleton(3)}</div>`);
-  try {
-    const items = await loadPage('rules', signal);
-    await sessionReady;
-    if (signal.aborted || !$('rulesList')) return;
-    $('rulesList').innerHTML = rulesMarkup(items);
-    $('pageTools').innerHTML = editButton('rules');
-  } catch (error) { if (!signal.aborted) pageError($('rulesList'), error, route); }
+// ---- rules and credits ----
+const RULES = [
+  ['Be respectful', 'No harassment, hate speech or personal attacks.'],
+  ['Original content only', 'Share your own work or work you have permission to share. No cracked or stolen software.'],
+  ['No malware', 'Files are checked. Uploading anything harmful gets you banned.'],
+  ['Keep chat on topic', 'No spam or advertising.'],
+  ['Credit authors', 'If you build on someone else’s work, credit them.'],
+  ['Staff decisions are final', 'If you disagree, open a ticket in the Discord server.']
+];
+function showRules() {
+  pageShell('Rules', '', `<p class="page-sub">Keep Kubo a good place for everyone.</p>
+    <div class="box rules">${RULES.map(([title, text], i) => `<div class="rule"><span>${String(i + 1).padStart(2, '0')}</span><div><b>${title}</b><p>${text}</p></div></div>`).join('')}</div>`);
 }
 async function showCredits() {
   const signal = activePage.signal;
-  pageShell('Credits', '<span id="pageTools"></span>', `<p class="page-sub">The people behind Kubo Archive.</p><div class="cg" id="creditsList">${skeleton(3)}</div>
+  pageShell('Credits', '', `<p class="page-sub">The people behind Kubo Archive.</p><div class="cg" id="creditsList">${skeleton(3)}</div>
     <section class="box thanks"><h2 class="box-title">Special thanks</h2><p>Everyone in the Kubo Discord who tests, reports bugs and shares their work.</p></section>`);
   try {
-    const items = await loadPage('credits', signal);
-    await sessionReady;
-    if (signal.aborted || !$('creditsList')) return;
-    $('pageTools').innerHTML = editButton('credits');
-    if (items.length) { $('creditsList').innerHTML = items.map(creditCard).join(''); return; }
-    // No custom credits yet: list the staff.
     let staff = [], cursor = null;
     for (let page = 0; page < 5; page++) {
       const data = await apiGet('members', { before: cursor?.createdAt, beforeId: cursor?.id }, { signal });
@@ -480,62 +475,5 @@ async function showCredits() {
     staff.sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
     $('creditsList').innerHTML = staff.map(m => `<div class="cc" style="--role:${roleColor(m)}">${personButton(m, false)}<b>${esc(m.name)}</b>${roleBadge(m)}</div>`).join('')
       || '<p class="community-empty">The team will appear here.</p>';
-  } catch (error) { if (!signal.aborted) pageError($('creditsList'), error, route); }
+  } catch (error) { pageError($('creditsList'), error, route); }
 }
-function pageRow(key, item = {}) {
-  const remove = `<button type="button" class="icon-button danger" data-page-remove aria-label="Remove">${ico('trash')}</button>`;
-  if (key === 'rules') return `<div class="pe-row" data-page-row><span class="pe-num"></span><div class="pe-fields">
-      <input name="title" maxlength="120" placeholder="Rule" value="${esc(item.title || '')}" aria-label="Rule">
-      <textarea name="text" maxlength="400" rows="3" placeholder="Details (optional)" aria-label="Details">${esc(item.text || '')}</textarea></div>${remove}</div>`;
-  return `<div class="pe-row" data-page-row><label class="pe-photo" title="Photo"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-page-photo hidden>
-      <input type="hidden" name="image" value="${esc(item.image || '')}"><span class="profile-avatar">${item.image ? `<img src="${esc(item.image)}" alt="">` : ico('image')}</span></label>
-    <div class="pe-fields"><input name="title" maxlength="60" placeholder="Name" value="${esc(item.title || '')}" aria-label="Name">
-      <input name="text" maxlength="200" placeholder="Text (optional)" value="${esc(item.text || '')}" aria-label="Text">
-      <input name="link" type="url" maxlength="500" placeholder="https://… link (optional)" value="${esc(item.link || '')}" aria-label="Link"></div>${remove}</div>`;
-}
-function editPage(key) {
-  if (!isOwner()) return;
-  const fields = `<div class="pe-list" data-page-list="${key}">${pageItems[key].map(item => pageRow(key, item)).join('')}</div>
-    <button type="button" class="pill-button" data-page-add="${key}">${ico('plus')}<span>${key === 'rules' ? 'Add rule' : 'Add credit'}</span></button>`;
-  openAction(key === 'rules' ? 'Edit rules' : 'Edit credits', fields, 'Save', async () => {
-    const rows = [...$('actionFields').querySelectorAll('[data-page-row]')];
-    const items = rows.map(row => Object.fromEntries([...row.querySelectorAll('[name]')].map(input => [input.name, input.value.trim()])))
-      .filter(item => item.title || item.text || item.link || item.image);
-    for (const item of items) {
-      if (!item.title) throw new ApiError(400, key === 'rules' ? 'Every rule needs a title.' : 'Every credit needs a name.');
-      if (item.link && !/^https:\/\//i.test(item.link)) throw new ApiError(400, 'Links must start with https://');
-    }
-    return apiWrite('page_update', { key, items });
-  }, () => { showToast('Saved'); route(); }, { wide: true });
-}
-document.addEventListener('click', event => {
-  const edit = event.target.closest('[data-edit-page]');
-  if (edit) return editPage(edit.dataset.editPage);
-  const add = event.target.closest('[data-page-add]');
-  if (add) {
-    const list = $('actionFields').querySelector('[data-page-list]');
-    if (list.children.length >= 40) return showToast('Up to 40 items.', true);
-    list.insertAdjacentHTML('beforeend', pageRow(add.dataset.pageAdd));
-    list.lastElementChild.querySelector('input[name="title"]').focus();
-    return;
-  }
-  const remove = event.target.closest('[data-page-remove]');
-  if (remove) remove.closest('[data-page-row]').remove();
-});
-$('actionFields').addEventListener('change', async event => {
-  const input = event.target;
-  if (!input.matches('[data-page-photo]') || !input.files.length) return;
-  const label = input.closest('.pe-photo'), file = input.files[0];
-  label.classList.add('loading');
-  try {
-    const photo = await preparePhoto(file);
-    if (!PHOTO_TYPES.includes(photo.type)) throw new ApiError(415, 'Use a PNG, JPEG, WebP or GIF photo.');
-    if (photo.size > 4 * 1024 * 1024) throw new ApiError(413, 'The photo must be 4 MB or smaller.');
-    await sessionReady;
-    const response = await apiFetch(apiUrl('image_upload'), { method: 'POST', headers: { 'Content-Type': photo.type, 'X-Kubo-CSRF': csrfToken }, body: photo }, 60000);
-    const { url } = await responseData(response);
-    label.querySelector('input[name="image"]').value = url;
-    label.querySelector('.profile-avatar').innerHTML = `<img src="${esc(url)}" alt="">`;
-  } catch (error) { showToast(error.message, true); }
-  finally { label.classList.remove('loading'); input.value = ''; }
-});
