@@ -144,8 +144,7 @@ function card(e){const rating=entryRating(e),href='#/entry/'+e.id,files=e.links.
   <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${thumbMarkup(e)}<span class="th-tag">${esc(cat(e.c)[0])}</span></a>
   <div class="cb"><div class="path">${esc(e.c)}/${esc(slugOf(e))} · ${files} ${files===1?'file':'files'}</div>
     <h3><a href="${href}">${esc(e.title)}</a></h3><p class="desc">${esc(e.desc)}</p>
-    <div class="cau">${avatarMarkup(e.author)}<b>${esc(e.author?.name||'Former member')}</b>${e.author?roleBadge(e.author):''}</div>
-    <div class="stx"><span title="Downloads">${ico('download')}${fmt(e.downloads)}</span><span>${daysAgo(e.date)}</span></div>
+    <div class="stx"><span class="au">${avatarMarkup(e.author)}<b>${esc(e.author?.name||'Former member')}</b>${e.author?roleBadge(e.author):''}</span><span class="st-right"><span title="Downloads">${ico('download')}${fmt(e.downloads)}</span><span>${daysAgo(e.date)}</span></span></div>
     <div class="cf">${files?`<button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button>`:''}${voteControls(rating,'post',e.id,'Rating for '+e.title)}</div></div></article>`}
 function isAdmin(){return can('projects')}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
