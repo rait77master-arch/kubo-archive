@@ -12,6 +12,10 @@
       "destination": "/api/share?id=:id"
     },
     {
+      "source": "/og/site.png",
+      "destination": "/api/og?site=1"
+    },
+    {
       "source": "/og/:id(\\d+).png",
       "destination": "/api/og?id=:id"
     }

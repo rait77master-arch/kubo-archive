@@ -9,11 +9,13 @@ const LOGO = 'data:image/svg+xml;base64,' + Buffer.from(`<svg xmlns="http://www.
 let fonts;
 function loadFonts() {
   const file = name => readFile(new URL('../server/fonts/inter-' + name + '-normal.woff', import.meta.url));
-  fonts ??= Promise.all(['latin-500', 'latin-800', 'cyrillic-500', 'cyrillic-800'].map(file)).then(([l5, l8, c5, c8]) => [
+  fonts ??= Promise.all(['latin-500', 'latin-800', 'cyrillic-500', 'cyrillic-800', 'latin-ext-500', 'latin-ext-800'].map(file)).then(([l5, l8, c5, c8, e5, e8]) => [
     { name: 'Inter', data: l5, weight: 500, style: 'normal' },
     { name: 'Inter', data: l8, weight: 800, style: 'normal' },
     { name: 'InterCyr', data: c5, weight: 500, style: 'normal' },
-    { name: 'InterCyr', data: c8, weight: 800, style: 'normal' }
+    { name: 'InterCyr', data: c8, weight: 800, style: 'normal' },
+    { name: 'InterExt', data: e5, weight: 500, style: 'normal' },
+    { name: 'InterExt', data: e8, weight: 800, style: 'normal' }
   ]).catch(error => { fonts = null; throw error; });
   return fonts;
 }
@@ -40,62 +42,91 @@ async function photo(url, width = W, height = H) {
 const h = (type, style, ...children) => ({ type, props: { style: { display: 'flex', ...style }, children: children.flat().filter(c => c !== null && c !== false && c !== '') } });
 const img = (src, style) => ({ type: 'img', props: { src, width: style.width, height: style.height, style } });
 
-function chip(text, solid = false) {
-  return h('div', { padding: '9px 20px', borderRadius: 999, fontSize: 22, fontWeight: 500, color: solid ? '#000' : '#fff',
-    background: solid ? THEME : 'rgba(10,10,12,.55)', border: solid ? 'none' : '2px solid rgba(255,255,255,.22)' }, text);
+// Small line icons for the site card, drawn as images because the renderer has no inline SVG tags.
+const icon = (paths, color) => 'data:image/svg+xml;base64,' + Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`).toString('base64');
+const ICONS = {
+  clients: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>',
+  sources: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'
+};
+
+function stat(value, label) {
+  return h('div', { flexDirection: 'column' },
+    h('div', { fontSize: 40, fontWeight: 800, color: '#fff', lineHeight: 1 }, value),
+    h('div', { fontSize: 18, color: '#a1a1aa', marginTop: 8 }, label));
 }
 
-const dot = h('div', { width: 6, height: 6, borderRadius: 3, background: '#7d7d86', margin: '0 18px' });
-
-// Post-style card: the project's photo fills the frame, the text sits on a dark fade at the bottom.
+// Project card, split layout: the facts in a column on the left, the project's photo framed on the right.
 function card(project, picture, avatar, host) {
-  const titleSize = project.title.length > 40 ? 56 : project.title.length > 24 ? 66 : 80;
-  const summary = clip(project.summary, 96);
-  const backdrop = picture
-    ? img(picture, { position: 'absolute', left: 0, top: 0, width: W, height: H, objectFit: 'cover' })
-    : h('div', { position: 'absolute', left: 0, top: 0, width: W, height: H, background: '#050506',
-        backgroundImage: `radial-gradient(circle at 78% 30%, ${THEME}2e, transparent 55%)` },
-        img(LOGO, { position: 'absolute', right: 70, top: 40, width: 300, height: 347, opacity: 0.16 }));
-  const shade = h('div', { position: 'absolute', left: 0, top: 0, width: W, height: H,
-    backgroundImage: picture
-      ? 'linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,.55) 46%, rgba(0,0,0,.94) 72%, #000 100%)'
-      : 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 100%)' });
-  const top = h('div', { position: 'absolute', left: 48, top: 44, right: 48, alignItems: 'center' },
-    h('div', { alignItems: 'center', padding: '10px 22px 10px 14px', borderRadius: 999, background: 'rgba(0,0,0,.6)', border: '2px solid rgba(255,255,255,.16)' },
-      img(LOGO, { width: 34, height: 39 }),
-      h('div', { fontSize: 24, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
-    h('div', { flex: 1 }),
-    h('div', { gap: 12 }, [project.version && chip(project.version), project.category && chip(project.category, true)]));
-  const by = h('div', { alignItems: 'center', flex: 1 },
-    avatar ? img(avatar, { width: 44, height: 44, borderRadius: 22, marginRight: 14, border: '2px solid rgba(255,255,255,.25)' })
-      : h('div', { width: 44, height: 44, borderRadius: 22, marginRight: 14, background: '#26262c', alignItems: 'center', justifyContent: 'center' },
-          img(LOGO, { width: 22, height: 25 })),
-    h('div', { fontSize: 26, fontWeight: 800, color: '#fff' }, clip(project.author || SITE_NAME, 28)),
-    dot,
-    h('div', { fontSize: 26, color: '#c9c9d1' }, compact(project.downloads) + ' downloads'),
-    dot,
-    h('div', { fontSize: 26, color: '#c9c9d1' }, project.files + (project.files === 1 ? ' file' : ' files')),
-    h('div', { flex: 1 }),
-    h('div', { fontSize: 24, fontWeight: 500, color: '#9a9aa3' }, host));
-  const bottom = h('div', { position: 'absolute', left: 56, right: 56, bottom: 48, flexDirection: 'column' },
-    h('div', { fontSize: titleSize, fontWeight: 800, color: '#fff', lineHeight: 1.04, letterSpacing: -2, textShadow: '0 4px 24px rgba(0,0,0,.7)',
-      maxHeight: titleSize * 1.04 * 2, overflow: 'hidden' }, clip(project.title, 70)),
-    summary && h('div', { marginTop: 14, fontSize: 28, color: '#d4d4da', lineHeight: 1.3, maxHeight: 37, overflow: 'hidden' }, summary),
-    h('div', { marginTop: 26, height: 2, background: 'rgba(255,255,255,.14)' }),
-    h('div', { marginTop: 22 }, by));
-  return h('div', { position: 'relative', width: W, height: H, background: '#000', fontFamily: 'Inter, InterCyr', overflow: 'hidden' },
-    backdrop, shade, top, bottom);
+  const len = project.title.length;
+  const titleSize = len > 40 ? 46 : len > 22 ? 58 : 76;
+  const summary = clip(project.summary, 110);
+  const tag = [project.category, project.version].filter(Boolean).join(' · ');
+  const left = h('div', { width: 500, height: '100%', flexDirection: 'column', justifyContent: 'space-between', padding: '30px 8px 26px 30px' },
+    h('div', { alignItems: 'center' },
+      img(LOGO, { width: 30, height: 34 }),
+      h('div', { fontSize: 22, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
+    h('div', { flexDirection: 'column' },
+      tag && h('div', { alignSelf: 'flex-start', padding: '8px 18px', borderRadius: 999, background: THEME, color: '#000', fontSize: 19, fontWeight: 800, marginBottom: 20 }, clip(tag, 40)),
+      h('div', { fontSize: titleSize, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: -2, maxHeight: titleSize * 3, overflow: 'hidden' }, clip(project.title, 70)),
+      summary && h('div', { marginTop: 18, fontSize: 24, color: '#a1a1aa', lineHeight: 1.35, maxHeight: 97, overflow: 'hidden' }, summary)),
+    h('div', { flexDirection: 'column' },
+      h('div', { gap: 36 },
+        stat(compact(project.downloads), project.downloads === 1 ? 'download' : 'downloads'),
+        stat(String(project.files), project.files === 1 ? 'file' : 'files')),
+      h('div', { marginTop: 22, paddingTop: 18, borderTop: '1px solid #27272a', alignItems: 'center' },
+        avatar ? img(avatar, { width: 32, height: 32, borderRadius: 16, marginRight: 12 })
+          : h('div', { width: 32, height: 32, borderRadius: 16, marginRight: 12, background: '#26262c' }),
+        h('div', { fontSize: 20, fontWeight: 800, color: '#fff' }, clip(project.author || SITE_NAME, 22)),
+        h('div', { flex: 1 }),
+        h('div', { fontSize: 19, color: '#a1a1aa' }, host))));
+  const right = h('div', { position: 'relative', width: PW, height: PH, borderRadius: 24, overflow: 'hidden', background: '#0a0a0a',
+      border: '1px solid #27272a', alignItems: 'center', justifyContent: 'center' },
+    picture ? img(picture, { position: 'absolute', left: 0, top: 0, width: PW, height: PH, objectFit: 'cover' })
+      : img(LOGO, { width: 260, height: 295, opacity: 0.22 }));
+  return h('div', { width: W, height: H, background: '#000', padding: 24, fontFamily: 'Inter, InterCyr, InterExt', gap: 24 }, left, right);
+}
+const PW = W - 24 * 3 - 500, PH = H - 48;
+
+// Site card: brand bar, headline and the three kinds of things the archive keeps.
+function siteCard(host) {
+  const tile = (key, name, line, solid) => h('div', { flex: 1, flexDirection: 'column', justifyContent: 'space-between', padding: 26, borderRadius: 20,
+      background: solid ? THEME : '#131316', border: solid ? 'none' : '1px solid #27272a' },
+    img(icon(ICONS[key], solid ? '#09090b' : '#e4e4e7'), { width: 36, height: 36 }),
+    h('div', { flexDirection: 'column' },
+      h('div', { fontSize: 30, fontWeight: 800, color: solid ? '#09090b' : '#fff' }, name),
+      h('div', { fontSize: 20, color: solid ? '#52525b' : '#a1a1aa', marginTop: 6 }, line)));
+  return h('div', { width: W, height: H, background: '#09090b', padding: '52px 60px', flexDirection: 'column', fontFamily: 'Inter, InterCyr, InterExt' },
+    h('div', { alignItems: 'center', justifyContent: 'space-between' },
+      h('div', { alignItems: 'center' },
+        h('div', { width: 58, height: 58, borderRadius: 14, background: '#000', border: '1px solid #27272a', alignItems: 'center', justifyContent: 'center' },
+          img(LOGO, { width: 32, height: 36 })),
+        h('div', { fontSize: 30, fontWeight: 800, color: '#fff', marginLeft: 16 }, SITE_NAME)),
+      h('div', { fontSize: 22, fontWeight: 500, color: '#a1a1aa' }, host)),
+    h('div', { marginTop: 34, fontSize: 64, fontWeight: 800, color: '#fff', lineHeight: 1.04, letterSpacing: -2, maxWidth: 940 },
+      'Minecraft clients, sources and tools — in one archive'),
+    h('div', { marginTop: 34, flex: 1, gap: 16 },
+      tile('clients', 'Clients', 'Ready-to-run jars'),
+      tile('sources', 'Sources', 'Code to study and build'),
+      tile('tools', 'Tools', 'Macros and utilities', true)));
 }
 
-// /og/:id.png — a 1200×630 preview card for a project.
+// /og/:id.png — a 1200×630 preview card for a project; /og/site.png — the card for the site itself.
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    const host = (process.env.SHARE_HOST || url.host).replace(/^www\./, '');
+    if (url.searchParams.get('site') === '1') {
+      return new ImageResponse(siteCard(host), {
+        width: W, height: H, fonts: await loadFonts(),
+        headers: { 'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800' }
+      });
+    }
     let project = null;
     try { project = await findProject(url.searchParams.get('id')); } catch { project = null; }
     if (!project) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
-    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image), photo(project.avatar, 96, 96)]);
-    const host = (process.env.SHARE_HOST || url.host).replace(/^www\./, '');
+    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, PW, PH), photo(project.avatar, 96, 96)]);
     return new ImageResponse(card(project, picture, avatar, host), {
       width: W, height: H, fonts: fontList,
       headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' }
