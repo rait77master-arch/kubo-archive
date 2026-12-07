@@ -413,3 +413,10 @@ button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
 .pe-row .icon-button{flex:none}
 #addSlot{display:flex;gap:6px}
 #addSlot:empty{display:none}
+/* Card footer: author with role on the left, downloads and date on the right */
+.stx{justify-content:space-between;gap:10px;margin-top:14px}
+.stx .au{margin-left:0;flex:1 1 auto;min-width:0;gap:7px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;color:var(--text)}
+.stx .au .profile-avatar{width:22px;height:22px;font-size:9px}
+.stx .au b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.stx .au .badge{flex:none;font-size:10px}
+.stx .st-right{display:inline-flex;align-items:center;gap:12px;flex:none}
