@@ -1,5 +1,5 @@
 -- Kubo Archive: redesign. Profile display name and bio, project requests reviewed by staff,
--- a public member list and the "Review requests" permission. Run after 005-roles.sql. Safe to run again.
+-- a public member list, the "Review requests" permission and owner-edited Credits and Rules. Run after 005-roles.sql. Safe to run again.
 begin;
 
 -- Profile: an optional display name that Discord sign-in does not overwrite, and a short bio.
@@ -170,11 +170,43 @@ begin
   raise sqlstate 'PT400' using message='Unknown action.';
 end $$;
 
+-- Site pages the owner edits: Credits and Rules, stored as validated JSON documents.
+create table if not exists public.kubo_site_content (
+  key text primary key check (key in ('credits','rules')),
+  data jsonb not null default '{}',
+  updated_by uuid references public.profiles on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.kubo_site_content enable row level security;
+revoke all on public.kubo_site_content from public, anon, authenticated;
+grant select, insert, update, delete on public.kubo_site_content to service_role;
+
+create or replace function public.kubo_content(content_key text)
+returns jsonb language sql stable set search_path = pg_catalog, public as $$
+  select coalesce((select jsonb_build_object('data',data,'updatedAt',updated_at) from public.kubo_site_content where key=content_key),
+    jsonb_build_object('data',null,'updatedAt',null))
+$$;
+
+create or replace function public.kubo_content_write(actor uuid, content_key text, content jsonb)
+returns jsonb language plpgsql set search_path = pg_catalog, public as $$
+begin
+  if not public.kubo_is_owner(actor) then
+    raise sqlstate 'PT403' using message='Only the site owner can edit this page.';
+  end if;
+  if content_key not in ('credits','rules') or jsonb_typeof(content)<>'object' or octet_length(content::text)>24000 then
+    raise sqlstate 'PT400' using message='Invalid page content.';
+  end if;
+  insert into public.kubo_site_content(key,data,updated_by,updated_at) values(content_key,content,actor,now())
+    on conflict(key) do update set data=excluded.data,updated_by=excluded.updated_by,updated_at=now();
+  return public.kubo_content(content_key);
+end $$;
+
 do $$
 declare fn text;
 begin
   foreach fn in array array['kubo_members(text,timestamptz,uuid)','kubo_profile_write(uuid,jsonb)','kubo_request_json(public.kubo_requests)',
-    'kubo_requests(uuid,text,integer)','kubo_request_write(uuid,text,jsonb)']
+    'kubo_requests(uuid,text,integer)','kubo_request_write(uuid,text,jsonb)',
+    'kubo_content(text)','kubo_content_write(uuid,text,jsonb)']
   loop
     execute format('revoke all on function public.%s from public, anon, authenticated', fn);
     execute format('grant execute on function public.%s to service_role', fn);

@@ -73,6 +73,42 @@ function projectFields(body) {
   };
 }
 
+function optionalLink(value, field) {
+  return value ? httpsLink(value, field) : '';
+}
+
+// Credits and Rules are small documents the owner edits; every field is checked and rebuilt here.
+function pageContent(body) {
+  const key = choice(body.key, ['credits','rules'], 'page');
+  const data = body.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) invalid('page content');
+  if (key === 'credits') {
+    return { key, data: {
+      thanks: text(data.thanks ?? '', 'thanks', 400, 0),
+      people: list(data.people ?? [], 'people', 40).map(person => {
+        if (!person || typeof person !== 'object') invalid('person');
+        return {
+          name: text(person.name, 'name', 40),
+          role: text(person.role ?? '', 'role', 40, 0),
+          about: text(person.about ?? '', 'description', 160, 0),
+          photo: optionalLink(person.photo, 'photo link'),
+          links: list(person.links ?? [], 'links', 6).map(link => {
+            if (!link || typeof link !== 'object') invalid('link');
+            return { label: text(link.label || 'Link', 'link name', 30), url: httpsLink(link.url, 'link') };
+          })
+        };
+      })
+    } };
+  }
+  return { key, data: {
+    intro: text(data.intro ?? '', 'intro', 300, 0),
+    rules: list(data.rules ?? [], 'rules', 30).map(rule => {
+      if (!rule || typeof rule !== 'object') invalid('rule');
+      return { title: text(rule.title, 'rule title', 80), text: text(rule.text ?? '', 'rule text', 400, 0) };
+    })
+  } };
+}
+
 function categorySlug(name) {
   const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
   return (slug.length >= 2 ? slug : 'filter') + '-' + randomBytes(3).toString('hex');
@@ -205,6 +241,7 @@ function getQuery(action, q, actor) {
       return ['kubo_requests', { actor, status_filter: choice(q.get('status') || 'new', ['new','accepted','done','declined'], 'status'),
         before_id: id(q.get('before')) }];
     }
+    case 'content': return ['kubo_content', { content_key: choice(q.get('key'), ['credits','rules'], 'page') }];
     case 'notifications': {
       if (!actor) throw new HttpError(401, 'Sign in to continue.');
       return ['kubo_notifications', { actor, before_id: id(q.get('before')), count_only: q.get('count') === '1' }];
@@ -261,6 +298,7 @@ function writeQuery(action, body) {
     };
     case 'request_review': return { id: target(), status: choice(body.status, ['new','accepted','done','declined'], 'status'),
       reason: text(body.reason ?? '', 'reason', 140, 0) };
+    case 'content_update': return pageContent(body);
     case 'profile_update': return { displayName: text(body.displayName ?? '', 'display name', 32, 0), bio: text(body.bio ?? '', 'bio', 160, 0) };
     case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
     case 'project_update': return { id: target(), ...projectFields(body) };
@@ -286,7 +324,7 @@ const limits = {
   vote: [48, 'votes'], report: [5, 'reports'], read_notifications: [60, 'notifications'],
   project_create: [10, 'project_create'], project_update: [30, 'project_edit'], project_delete: [30, 'project_edit'],
   category_create: [20, 'categories'], category_update: [30, 'categories'], category_delete: [20, 'categories'],
-  request_create: [5, 'requests'], request_review: [60, 'request_review'], profile_update: [10, 'profile'],
+  content_update: [20, 'content'], request_create: [5, 'requests'], request_review: [60, 'request_review'], profile_update: [10, 'profile'],
   role_create: [20, 'roles'], role_update: [40, 'roles'], role_delete: [20, 'roles'], role_move: [60, 'roles']
 };
 
@@ -341,6 +379,7 @@ export default {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');
         }
         if (action === 'profile_update') return json(await rpc('kubo_profile_write', { actor: profile.id, args }));
+        if (action === 'content_update') return json(await rpc('kubo_content_write', { actor: profile.id, content_key: args.key, content: args.data }));
         const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write'
           : requestActions.has(action) ? 'kubo_request_write' : 'kubo_write';
         return json(await rpc(writer, { actor: profile.id, operation: action, args }));

@@ -195,7 +195,6 @@ function openProfile(profileId) {
       <small>Joined ${esc(new Date(profile.createdAt).toLocaleDateString())}</small></div>
       <dl class="profile-stats">${[['Comments',profile.comments,'comment'],['Messages',profile.messages,'message'],['Reputation',profile.reputation,'up']]
         .map(([label,value,icon]) => `<div>${ico(icon)}<dd>${fmt(value)}</dd><dt>${label}</dt></div>`).join('')}</dl>
-      ${own ? manageHub() : ''}
       ${actions ? `<div class="hub-actions">${actions}</div>` : ''}`;
   }).catch(error => {
     if (request === profileRequest && !request.signal.aborted && profileDialog.open) {
@@ -539,7 +538,7 @@ async function loadModeration(signal, cursor = {}) {
 
 async function showModeration() {
   const signal = activePage.signal;
-  pageShell('Moderation', can('users') ? `<a class="pill-button" href="#/users">${ico('users')}<span>Users</span></a>` : '', `<section class="panel"><h2>Open reports</h2><div id="moderationReports">${skeleton()}</div></section>
+  pageShell('Moderation', can('users') ? `<a class="pill-button" href="#/accounts">${ico('users')}<span>Accounts</span></a>` : '', `<section class="panel"><h2>Open reports</h2><div id="moderationReports">${skeleton()}</div></section>
     <section class="panel"><h2>Action history</h2><div id="moderationLogs">${skeleton()}</div></section>`);
   await sessionReady;
   if (signal.aborted) return;

@@ -215,18 +215,6 @@ function refreshThemePicker() {
   picker.querySelector('.thsn small').textContent = t.group + (t.id === 'black' ? ' · default' : '');
   picker.querySelectorAll('.thr').forEach(button => button.setAttribute('aria-checked', String(button.dataset.theme === t.id)));
 }
-function manageTiles() {
-  return [
-    isAdmin() && ['data-project-new', 'plus', 'Add project', 'Publish to the archive'],
-    can('requests') && ['href="#/requests"', 'request', 'Requests', 'Review what people asked for'],
-    can('reports') && ['href="#/moderation"', 'moderation', 'Moderation', 'Reports and history'],
-    can('users') && ['href="#/accounts"', 'users', 'Accounts', 'Activity, roles and bans'],
-    isOwner() && ['href="#/roles"', 'key', 'Roles', 'Names and permissions'],
-    isOwner() && ['data-manage-filters', 'tag', 'Filters', 'Catalog categories']
-  ].filter(Boolean).map(([attr, icon, title, text]) => attr.startsWith('href')
-    ? `<a class="set-tile" ${attr}><span class="row-icon">${ico(icon)}</span><span><b>${title}</b><small>${text}</small></span></a>`
-    : `<button type="button" class="set-tile" ${attr}><span class="row-icon">${ico(icon)}</span><span><b>${title}</b><small>${text}</small></span></button>`).join('');
-}
 function renderSettings() {
   const p = accountProfile;
   const profile = p
@@ -236,11 +224,9 @@ function renderSettings() {
         <label class="fl"><span>About <i>optional</i></span><textarea name="bio" maxlength="160" rows="3" placeholder="A few words about you">${esc(p.bio || '')}</textarea></label>
         <div class="pff"><small id="bioCount">${(p.bio || '').length}/160</small><button type="submit" class="white">Save profile</button></div></form>`
     : `<div class="srow"><div><b>You're browsing as a guest</b><small>Log in to set up your profile.</small></div><button type="button" class="white" data-login>Log in with Discord</button></div>`;
-  const tiles = p ? manageTiles() : '';
   app.innerHTML = `<div class="detail settings-page"><h1>Settings</h1>
     <section class="box"><h2 class="box-title">Profile</h2>${profile}</section>
     <section class="box"><h2 class="box-title">Theme</h2>${themePicker()}</section>
-    ${tiles ? `<section class="box"><h2 class="box-title">Manage</h2><div class="set-tiles">${tiles}</div></section>` : ''}
     <section class="box"><h2 class="box-title">Community</h2><a class="srow srow-link" href="${discordInvite}" target="_blank" rel="noopener noreferrer"><div><b>Discord server</b><small>Updates, drops and support</small></div>${ico('link')}</a></section>
     ${p ? `<section class="box"><h2 class="box-title">Account</h2><div class="srow"><div><b>Log out</b><small>You can log back in with Discord anytime.</small></div><button type="button" data-settings-logout>Log out</button></div></section>` : ''}</div>`;
 }
@@ -453,34 +439,150 @@ app.addEventListener('submit', async event => {
   } catch (err) { button.disabled = false; if (err.status === 401) reportActionError(err); else fail(err.message); }
 });
 
-// ---- rules and credits ----
-const RULES = [
-  ['Be respectful', 'No harassment, hate speech or personal attacks.'],
-  ['Original content only', 'Share your own work or work you have permission to share. No cracked or stolen software.'],
-  ['No malware', 'Files are checked. Uploading anything harmful gets you banned.'],
-  ['Keep chat on topic', 'No spam or advertising.'],
-  ['Credit authors', 'If you build on someone else’s work, credit them.'],
-  ['Staff decisions are final', 'If you disagree, open a ticket in the Discord server.']
-];
-function showRules() {
-  pageShell('Rules', '', `<p class="page-sub">Keep Kubo a good place for everyone.</p>
-    <div class="box rules">${RULES.map(([title, text], i) => `<div class="rule"><span>${String(i + 1).padStart(2, '0')}</span><div><b>${title}</b><p>${text}</p></div></div>`).join('')}</div>`);
+// ---- rules and credits: pages the owner edits ----
+const DEFAULT_RULES = {
+  intro: 'Keep Kubo a good place for everyone.',
+  rules: [
+    { title: 'Be respectful', text: 'No harassment, hate speech or personal attacks.' },
+    { title: 'Original content only', text: 'Share your own work or work you have permission to share. No cracked or stolen software.' },
+    { title: 'No malware', text: 'Files are checked. Uploading anything harmful gets you banned.' },
+    { title: 'Keep chat on topic', text: 'No spam or advertising.' },
+    { title: 'Credit authors', text: 'If you build on someone else’s work, credit them.' },
+    { title: 'Staff decisions are final', text: 'If you disagree, open a ticket in the Discord server.' }
+  ]
+};
+const pageContent = {};
+async function loadContent(key, signal) {
+  const result = await apiGet('content', { key }, { signal });
+  pageContent[key] = result.data;
+  return result.data;
+}
+function editButton(attr) {
+  return isOwner() ? `<button type="button" class="sbtn" ${attr}>${ico('pencil')}<span>Edit</span></button>` : '';
+}
+async function showRules() {
+  const signal = activePage.signal;
+  pageShell('Rules', '', `<div id="rulesBody">${skeleton(3)}</div>`);
+  await sessionReady;
+  let data;
+  try { data = await loadContent('rules', signal); } catch (error) { return pageError($('rulesBody'), error, route); }
+  if (signal.aborted || !$('rulesBody')) return;
+  data = data || DEFAULT_RULES;
+  $('rulesBody').innerHTML = `<div class="page-head-row"><p class="page-sub">${esc(data.intro || '')}</p>${editButton('data-edit-rules')}</div>
+    <div class="box rules">${data.rules.length ? data.rules.map((rule, i) => `<div class="rule"><span>${String(i + 1).padStart(2, '0')}</span><div><b>${esc(rule.title)}</b>${rule.text ? `<p>${esc(rule.text)}</p>` : ''}</div></div>`).join('') : '<p class="community-empty">No rules yet.</p>'}</div>`;
+}
+function creditPhoto(person) {
+  const src = safeImage(person.photo || '');
+  return `<span class="cc-photo">${src ? `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : (person.name ? esc(initials(person.name)) : ico('user'))}</span>`;
 }
 async function showCredits() {
   const signal = activePage.signal;
-  pageShell('Credits', '', `<p class="page-sub">The people behind Kubo Archive.</p><div class="cg" id="creditsList">${skeleton(3)}</div>
-    <section class="box thanks"><h2 class="box-title">Special thanks</h2><p>Everyone in the Kubo Discord who tests, reports bugs and shares their work.</p></section>`);
-  try {
-    let staff = [], cursor = null;
-    for (let page = 0; page < 5; page++) {
-      const data = await apiGet('members', { before: cursor?.createdAt, beforeId: cursor?.id }, { signal });
-      staff = staff.concat(data.members.slice(0, 40).filter(m => m.role !== 'member'));
-      if (data.members.length <= 40) break;
-      cursor = data.members[39];
-    }
-    if (signal.aborted || !$('creditsList')) return;
-    staff.sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
-    $('creditsList').innerHTML = staff.map(m => `<div class="cc" style="--role:${roleColor(m)}">${personButton(m, false)}<b>${esc(m.name)}</b>${roleBadge(m)}</div>`).join('')
-      || '<p class="community-empty">The team will appear here.</p>';
-  } catch (error) { pageError($('creditsList'), error, route); }
+  pageShell('Credits', '', `<div id="creditsBody">${skeleton(3)}</div>`);
+  await sessionReady;
+  let data;
+  try { data = await loadContent('credits', signal); } catch (error) { return pageError($('creditsBody'), error, route); }
+  if (signal.aborted || !$('creditsBody')) return;
+  const people = data?.people || [];
+  $('creditsBody').innerHTML = `<div class="page-head-row"><p class="page-sub">The people behind Kubo Archive.</p>${editButton('data-edit-credits')}</div>
+    <div class="cg">${people.map(person => `<article class="cc">${creditPhoto(person)}<b>${esc(person.name)}</b>${person.role ? `<span class="badge cc-role">${esc(person.role)}</span>` : ''}
+      ${person.about ? `<p>${esc(person.about)}</p>` : ''}
+      ${person.links.length ? `<div class="cc-links">${person.links.map(link => `<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer nofollow">${ico('link')}${esc(link.label)}</a>`).join('')}</div>` : ''}</article>`).join('')
+      || `<p class="community-empty">${isOwner() ? 'No one here yet. Press Edit to add people.' : 'The team will appear here soon.'}</p>`}</div>
+    ${data?.thanks ? `<section class="box thanks"><h2 class="box-title">Special thanks</h2><p>${esc(data.thanks)}</p></section>` : ''}`;
 }
+
+// Editors: rows can be added, removed and moved; the form is read from the rows on save.
+function rowTools() {
+  return `<div class="ed-tools"><button type="button" class="icon-button" data-row-up aria-label="Move up">${ico('arrowUp')}</button><button type="button" class="icon-button" data-row-down aria-label="Move down">${ico('arrowDown')}</button><button type="button" class="icon-button danger" data-row-remove aria-label="Remove">${ico('trash')}</button></div>`;
+}
+function ruleRow(rule = { title: '', text: '' }) {
+  return `<div class="ed-row" data-ed-row><div class="ed-fields"><input data-f="title" maxlength="80" placeholder="Rule title" aria-label="Rule title" value="${esc(rule.title)}">
+    <textarea data-f="text" maxlength="400" rows="2" placeholder="Details (optional)" aria-label="Rule details">${esc(rule.text)}</textarea></div>${rowTools()}</div>`;
+}
+function linkRow(link = { label: '', url: '' }) {
+  return `<div class="ed-link" data-ed-link><input data-l="label" maxlength="30" placeholder="Name, e.g. GitHub" aria-label="Link name" value="${esc(link.label)}"><input data-l="url" type="url" maxlength="500" placeholder="https://" aria-label="Link" value="${esc(link.url)}"><button type="button" class="icon-button danger" data-link-remove aria-label="Remove link">${ico('close')}</button></div>`;
+}
+function personRow(person = { name: '', role: '', about: '', photo: '', links: [] }) {
+  return `<div class="ed-row ed-person" data-ed-row>
+    <label class="ed-photo" title="Upload a photo">${creditPhoto(person)}<input type="file" accept="image/*" data-photo-upload hidden><span class="ed-photo-edit">${ico('image')}</span></label>
+    <div class="ed-fields">
+      <div class="ed-pair"><input data-f="name" maxlength="40" placeholder="Name" aria-label="Name" value="${esc(person.name)}"><input data-f="role" maxlength="40" placeholder="Role, e.g. Developer" aria-label="Role" value="${esc(person.role)}"></div>
+      <input data-f="photo" type="url" maxlength="500" placeholder="Photo link (https://) or upload" aria-label="Photo link" value="${esc(person.photo)}">
+      <textarea data-f="about" maxlength="160" rows="2" placeholder="What they did (optional)" aria-label="Description">${esc(person.about)}</textarea>
+      <div class="ed-links" data-ed-links>${person.links.map(linkRow).join('')}</div>
+      <button type="button" class="pill-button ed-add-link" data-add-link-row>${ico('link')}<span>Add link</span></button>
+    </div>${rowTools()}</div>`;
+}
+function readRows(selector) { return [...$('actionFields').querySelectorAll(selector)]; }
+const field = (row, name) => (row.querySelector(`:scope > .ed-fields [data-f="${name}"], :scope > .ed-fields > .ed-pair [data-f="${name}"]`)?.value || '').trim();
+function editRules() {
+  const data = pageContent.rules || DEFAULT_RULES;
+  openAction('Edit rules', `<label>Intro<textarea name="intro" maxlength="300" rows="2">${esc(data.intro || '')}</textarea></label>
+    <div class="ed-list" id="edList">${data.rules.map(ruleRow).join('')}</div>
+    <button type="button" class="pill-button" data-add-row="rule">${ico('plus')}<span>Add rule</span></button>`, 'Save rules', async form => {
+    const rules = readRows('#edList [data-ed-row]').map(row => ({ title: field(row, 'title'), text: field(row, 'text') })).filter(rule => rule.title || rule.text);
+    if (rules.some(rule => !rule.title)) throw new ApiError(400, 'Every rule needs a title.');
+    return apiWrite('content_update', { key: 'rules', data: { intro: (form.get('intro') || '').trim(), rules } });
+  }, () => { showToast('Rules saved'); if (currentPage() === 'rules') showRules(); }, { wide: true });
+}
+function editCredits() {
+  const data = pageContent.credits || { thanks: '', people: [] };
+  openAction('Edit credits', `<div class="ed-list" id="edList">${data.people.map(personRow).join('')}</div>
+    <button type="button" class="pill-button" data-add-row="person">${ico('plus')}<span>Add person</span></button>
+    <label>Special thanks<textarea name="thanks" maxlength="400" rows="2" placeholder="Optional">${esc(data.thanks || '')}</textarea></label>`, 'Save credits', async form => {
+    if ($('actionFields').querySelector('[data-uploading]')) throw new ApiError(400, 'Wait for the photo upload to finish.');
+    const people = readRows('#edList [data-ed-row]').map(row => ({
+      name: field(row, 'name'), role: field(row, 'role'), about: field(row, 'about'), photo: field(row, 'photo'),
+      links: [...row.querySelectorAll('[data-ed-link]')].map(link => ({ label: link.querySelector('[data-l="label"]').value.trim(), url: link.querySelector('[data-l="url"]').value.trim() })).filter(link => link.url)
+    })).filter(person => person.name || person.role || person.about || person.photo);
+    if (people.some(person => !person.name)) throw new ApiError(400, 'Every person needs a name.');
+    if (people.some(person => person.photo && !/^https:\/\//i.test(person.photo))) throw new ApiError(400, 'Photo links must start with https://');
+    if (people.some(person => person.links.some(link => !/^https:\/\//i.test(link.url)))) throw new ApiError(400, 'Links must start with https://');
+    return apiWrite('content_update', { key: 'credits', data: { thanks: (form.get('thanks') || '').trim(), people } });
+  }, () => { showToast('Credits saved'); if (currentPage() === 'credits') showCredits(); }, { wide: true });
+}
+async function uploadCreditPhoto(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const row = input.closest('[data-ed-row]'), label = input.closest('.ed-photo');
+  label.dataset.uploading = '';
+  try {
+    const photo = await preparePhoto(file);
+    if (!PHOTO_TYPES.includes(photo.type)) throw new ApiError(415, 'Use a PNG, JPEG, WebP or GIF photo.');
+    if (photo.size > 4 * 1024 * 1024) throw new ApiError(413, 'The photo must be 4 MB or smaller.');
+    const response = await apiFetch(apiUrl('image_upload'), { method: 'POST', headers: { 'Content-Type': photo.type, 'X-Kubo-CSRF': csrfToken }, body: photo }, 60000);
+    const { url } = await responseData(response);
+    row.querySelector('[data-f="photo"]').value = url;
+    label.querySelector('.cc-photo').outerHTML = creditPhoto({ photo: url, name: field(row, 'name') });
+  } catch (error) { showToast(error.message, true); }
+  finally { delete label.dataset.uploading; }
+}
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-edit-rules]')) editRules();
+  if (event.target.closest('[data-edit-credits]')) editCredits();
+});
+$('actionFields').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const row = button.closest('[data-ed-row]');
+  if (button.dataset.addRow) {
+    $('edList').insertAdjacentHTML('beforeend', button.dataset.addRow === 'rule' ? ruleRow() : personRow());
+    $('edList').lastElementChild.querySelector('input').focus();
+  } else if (button.hasAttribute('data-row-remove')) row.remove();
+  else if (button.hasAttribute('data-row-up') && row.previousElementSibling) row.previousElementSibling.before(row);
+  else if (button.hasAttribute('data-row-down') && row.nextElementSibling) row.nextElementSibling.after(row);
+  else if (button.hasAttribute('data-add-link-row')) {
+    const links = row.querySelector('[data-ed-links]');
+    if (links.children.length >= 6) return showToast('Up to 6 links per person.', true);
+    links.insertAdjacentHTML('beforeend', linkRow());
+    links.lastElementChild.querySelector('input').focus();
+  } else if (button.hasAttribute('data-link-remove')) button.closest('[data-ed-link]').remove();
+});
+$('actionFields').addEventListener('change', event => { if (event.target.matches('[data-photo-upload]')) uploadCreditPhoto(event.target); });
+$('actionFields').addEventListener('input', event => {
+  if (event.target.matches('[data-f="photo"]')) {
+    const row = event.target.closest('[data-ed-row]');
+    row.querySelector('.ed-photo .cc-photo').outerHTML = creditPhoto({ photo: event.target.value.trim(), name: field(row, 'name') });
+  }
+});

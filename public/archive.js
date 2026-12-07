@@ -287,7 +287,7 @@ async function detail(id, focus){
     if(signal.aborted)return;
   }
   const e=entries.find(e=>e.id===id);
-  if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
+  if(!e){app.innerHTML=`<div class="detail pj"><p class="back-row"><a href="#/" class="back" data-back-archive>${ico('chevronLeft')}<span>Back to archive</span></a></p><div class="box empty-state"><span class="empty-icon">${logoSvg()}</span><h2>Project not found</h2><p>It may have been removed.</p></div></div>`;return}
   const manage=isAdmin()?`<div class="row manage"><button type="button" class="icon-button" data-project-edit="${e.id}" aria-label="Edit project">${ico('pencil')}</button><button type="button" class="icon-button danger" data-project-delete="${e.id}" aria-label="Delete project">${ico('trash')}</button></div>`:'';
   const photos=e.images.map(safeImage).filter(Boolean);
   const slides=photos.length?photos.map((src,i)=>`<button type="button" class="sl" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer" draggable="false"></button>`).join('')
@@ -517,7 +517,7 @@ function route() {
   const [page,id,focus] = location.hash.replace(/^#\/?/,'').split('/');
   document.body.classList.toggle('chat-route', page === 'chat');
   setActiveTab(page);
-  for (const id of ['downloadDialog','sideMenu','searchDialog','lightbox']) $(id).close();
+  for (const id of ['downloadDialog','sideMenu','searchDialog','lightbox','profileDialog','notificationsDialog']) $(id).close();
   const restoreScroll = previousWasEntry && returnToListing?.hash === (location.hash || '#/');
   if (page === 'entry') detail(+id, +focus || null);
   else if (page === 'chat') chat(+id || null);

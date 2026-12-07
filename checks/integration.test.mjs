@@ -314,5 +314,14 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await reply(app.write('set_role',{ profileId:bob.profile.id, role:reviewer.key, reason:'Reviews requests' },cara));
     assert.equal((await reply(app.get('requests',{ status:'declined' },bob))).items.length,1);
     await reply(app.write('request_create',{ title:'Banned request' },dan),403);
+    assert.equal((await reply(app.get('content',{ key:'credits' }))).data,null);
+    const credits={ thanks:'Everyone', people:[{ name:'Cara', role:'Founder', about:'Runs Kubo', photo:'https://example.com/c.png', links:[{ label:'GitHub', url:'https://github.com/cara' }] }] };
+    await reply(app.write('content_update',{ key:'credits', data:credits },alice),403);
+    await reply(app.write('content_update',{ key:'credits', data:{ people:[{ name:'X', photo:'javascript:alert(1)' }] } },cara),400);
+    await reply(app.write('content_update',{ key:'credits', data:credits },cara));
+    assert.equal((await reply(app.get('content',{ key:'credits' }))).data.people[0].links[0].url,'https://github.com/cara');
+    await reply(app.write('content_update',{ key:'rules', data:{ intro:'Be kind', rules:[{ title:'No malware', text:'Ever' }] } },cara));
+    assert.equal((await reply(app.get('content',{ key:'rules' }))).data.rules[0].title,'No malware');
+    await reply(app.get('content',{ key:'other' }),400);
   });
 });
