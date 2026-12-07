@@ -162,9 +162,10 @@ dialog.side-menu[open]{display:flex;animation:side-in .28s var(--ease) both}
 .pdl .file-count{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--on-brand);color:var(--brand)}
 .pact .vote-button{height:52px;min-height:52px;padding:0 16px;border-radius:17px;background:var(--surface);border-color:var(--line)}
 .pcount{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px;color:var(--muted)}.pcount .ico{width:13px;height:13px}
-.pdesc{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.pdesc{margin:28px 0 14px;padding:clamp(12px,4vw,22px);background:var(--surface);border-color:var(--line)}
+.pdesc-title{gap:10px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:inherit}
 .pdesc .content-text{font-size:15.5px;line-height:1.75;color:var(--text);white-space:pre-wrap;margin:0}
-.pj .comments-panel{margin-top:28px;background:var(--surface);border-color:var(--line)}
+.pj .comments-panel{margin-top:0;background:var(--surface);border-color:var(--line)}
 dialog.lightbox{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#000;color:#fff}
 dialog.lightbox::backdrop{background:#000}
 .lb-track{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.lb-track::-webkit-scrollbar{display:none}
@@ -352,3 +353,25 @@ dialog.search-dialog{width:min(620px,94%);padding:0;margin-top:12vh;overflow:hid
 .perm-grid>label.pchk{margin:0;display:flex}
 .srow>button,.srow>.white{white-space:nowrap;flex:none}
 .tbar .add-project{margin:0;padding:0 14px;height:40px;border-radius:999px}
+/* Comment threads: replies sit under their comment */
+.comment-thread+.comment-thread{border-top:1px solid var(--line)}
+.comment-replies{margin:0 0 12px 18px;padding-left:14px;border-left:2px solid var(--line2)}
+.comment-replies .comment-item{padding:10px 0}
+.comment-replies .comment-item+.comment-item{border-top:0}
+.comment-reply{grid-template-columns:28px minmax(0,1fr)}
+.comment-reply .person-button .profile-avatar,.comment-reply .avatar{width:28px;height:28px;flex-basis:28px}
+/* Users: pencil and ban side by side */
+.uacts{display:flex;gap:6px;flex:none}
+.upen.danger:hover{background:#e5484d;border-color:#e5484d;color:#fff}
+/* Download sheet spans the full width on phones */
+@media (max-width:600px){
+  .community-dialog.sheet-dialog{width:100%;max-width:100%;margin:auto 0 0;inset-inline:0}
+}
+/* Archive toolbar never overflows on narrow phones */
+.tbar{min-width:0}
+.tbar-tools{min-width:0;flex-shrink:1}
+@media (max-width:420px){
+  .tbar{gap:8px;padding-left:16px}
+  .tbar .add-project span{display:none}
+  .tbar .add-project{width:40px;padding:0;justify-content:center}
+}

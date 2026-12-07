@@ -289,7 +289,7 @@ function renderDiscussion(state) {
   const feed = $(isChat ? 'messageItems' : 'commentList');
   const active = document.activeElement;
   const ordered = state.order.map(id => state.items.get(id));
-  const html = ordered.length ? ordered.map(item => discussionItem(state, item)).join('')
+  const html = ordered.length ? (isChat ? ordered.map(item => discussionItem(state, item)).join('') : threadedComments(state, ordered))
     : `<p class="comment-empty">${isChat ? 'No messages yet.' : 'No comments yet.'}</p>`;
   if (html === state.rendering && feed.childElementCount) return;
   const hadFocus = feed.contains(active);
@@ -308,15 +308,41 @@ function renderDiscussion(state) {
   }
 }
 
-function discussionItem(state, item) {
+// Replies sit right under the comment they belong to, oldest first, one level deep.
+function threadedComments(state, ordered) {
+  const byId = new Map(ordered.map(item => [item.id, item]));
+  const rootOf = item => {
+    let node = item;
+    const seen = new Set();
+    while (node.replyTo && byId.has(node.replyTo) && !seen.has(node.id)) {
+      seen.add(node.id);
+      node = byId.get(node.replyTo);
+    }
+    return node.id;
+  };
+  const replies = new Map();
+  const roots = [];
+  for (const item of ordered) {
+    const root = rootOf(item);
+    if (root === item.id) roots.push(item);
+    else replies.set(root, [...(replies.get(root) || []), item]);
+  }
+  return roots.map(root => {
+    const children = (replies.get(root.id) || []).sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id - b.id);
+    return `<div class="comment-thread">${discussionItem(state, root)}${children.length
+      ? `<div class="comment-replies">${children.map(child => discussionItem(state, child, root.id)).join('')}</div>` : ''}</div>`;
+  }).join('');
+}
+
+function discussionItem(state, item, threadRoot = null) {
   const kind = state.kind === 'chat' ? 'message' : 'comment';
   const own = !!accountProfile && item.author?.id === accountProfile.id;
   const author = item.author?.name || 'Former member';
   const action = (name, label, body = label) =>
     `<button type="button" class="compact-button" data-discussion-action="${name}" aria-label="${esc(label)}">${body}</button>`;
-  const quote = item.reply ? `<div class="reply-quote">${item.reply.author ? personButton(item.reply.author) : '<b>Former member</b>'}
+  const quote = item.reply && item.replyTo !== threadRoot ? `<div class="reply-quote">${item.reply.author ? personButton(item.reply.author) : '<b>Former member</b>'}
     <span>${esc(item.reply.text ?? 'Content removed')}</span></div>` : '';
-  return `<div class="discussion-item ${kind === 'message' ? 'chat-message' : 'comment-item'}${state.focus === item.id ? ' discussion-focus' : ''}" data-item="${item.id}">
+  return `<div class="discussion-item ${kind === 'message' ? 'chat-message' : 'comment-item'}${threadRoot ? ' comment-reply' : ''}${state.focus === item.id ? ' discussion-focus' : ''}" data-item="${item.id}">
     ${item.deleted ? '<span class="avatar" aria-hidden="true">·</span>' : personButton(item.author, false)}
     <div>
       <div class="comment-meta"><b>${esc(item.deleted ? 'Removed message' : author)}</b>
@@ -440,7 +466,7 @@ app.addEventListener('submit', async event => {
     await apiWrite(isChat ? 'message_create' : 'comment_create',
       { text, replyTo, postId: state.postId, requestId: state.pending.id });
     if (state !== discussions) return;
-    if (field.value.trim() === text) field.value = '';
+    if (field.value.trim() === text) { field.value = ''; fitComposer(field); }
     if (state.reply?.id === replyTo) setDiscussionReply(null, false);
     state.pending = null;
     if (isChat && state.focus) location.hash = '#/chat';
@@ -486,6 +512,14 @@ app.addEventListener('change', event => {
   discussions.sort = event.target.value;
   discussions.focus = null;
   refreshDiscussion(discussions);
+});
+function fitComposer(field = $('discussionText')) {
+  if (!field) return;
+  field.style.height = 'auto';
+  field.style.height = Math.min(field.scrollHeight + 2, 180) + 'px';
+}
+app.addEventListener('input', event => {
+  if (event.target.id === 'discussionText') fitComposer(event.target);
 });
 app.addEventListener('keydown', event => {
   if (event.target.id !== 'discussionText' || event.key !== 'Enter' || event.shiftKey || event.isComposing || prefs.enter === false) return;
