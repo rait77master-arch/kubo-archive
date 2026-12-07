@@ -84,11 +84,10 @@ function syncGuestGate() {
 function commentSection() {
   return `<section class="panel comments-panel" aria-labelledby="commentsTitle">
     <div class="row between comments-heading">
-      <h2 class="row" id="commentsTitle">${ico('comment')} Comments</h2>
-      <div class="row">
-        <span id="commentCount" class="comment-count" role="status"></span>
-        <select id="commentsSort" aria-label="Sort comments"><option value="new">Newest</option><option value="top">Popular</option></select>
-        <button type="button" class="compact-button" data-discussion-action="refresh">Refresh</button>
+      <h2 class="psec-title" id="commentsTitle">Comments <span id="commentCount" class="psec-count" role="status"></span></h2>
+      <div class="row comments-tools">
+        <select id="commentsSort" aria-label="Sort comments" hidden><option value="new">Newest</option><option value="top">Popular</option></select>
+        <button type="button" class="icon-button comments-refresh" data-discussion-action="refresh" aria-label="Refresh" title="Refresh">${ico('refresh')}</button>
       </div>
     </div>
     <div class="discussion-list" id="commentList"></div>
@@ -240,7 +239,9 @@ async function loadDiscussion(state, mode = 'reset') {
       state.older = data.hasMore;
       state.next = data.items[Math.min(data.items.length, pageSize.comments) - 1]?.id;
       state.skipped += Math.min(data.items.length, pageSize.comments);
-      $('commentCount').textContent = `${data.total} ${data.total === 1 ? 'comment' : 'comments'}`;
+      $('commentCount').textContent = fmt(data.total);
+      $('commentCount').setAttribute('aria-label', `${data.total} ${data.total === 1 ? 'comment' : 'comments'}`);
+      $('commentsSort').hidden = data.total < 2;
       updatePostRating(state.postId, data.rating);
     }
     // Avoid replacing the DOM when an unchanged poll returns the same rows.
@@ -290,7 +291,8 @@ function renderDiscussion(state) {
   const active = document.activeElement;
   const ordered = state.order.map(id => state.items.get(id));
   const html = ordered.length ? (isChat ? ordered.map(item => discussionItem(state, item)).join('') : threadedComments(state, ordered))
-    : `<p class="comment-empty">${isChat ? 'No messages yet.' : 'No comments yet.'}</p>`;
+    : isChat ? '<p class="comment-empty">No messages yet.</p>'
+      : `<div class="comment-empty comment-empty-card">${ico('comment')}<p>No comments yet.</p><small>Tried it? Tell others how it works.</small></div>`;
   if (html === state.rendering && feed.childElementCount) return;
   const hadFocus = feed.contains(active);
   const activeItem = hadFocus ? active.closest('[data-item]')?.dataset.item : null;

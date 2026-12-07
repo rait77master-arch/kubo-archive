@@ -138,11 +138,47 @@ dialog.side-menu[open]{display:flex;animation:side-in .28s var(--ease) both}
 .pdl:hover{background:var(--brand);filter:brightness(1.06)}
 .pdl .file-count{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--on-brand);color:var(--brand)}
 .pact .vote-button{height:52px;min-height:52px;padding:0 16px;border-radius:17px;background:var(--surface);border-color:var(--line)}
-.pcount{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px;color:var(--muted)}.pcount .ico{width:13px;height:13px}
-.pdesc{margin:28px 0 14px;padding:clamp(12px,4vw,22px);background:var(--surface);border-color:var(--line)}
-.pdesc-title{gap:10px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:inherit}
-.pdesc .content-text{font-size:15.5px;line-height:1.75;color:var(--text);white-space:pre-wrap;margin:0}
-.pj .comments-panel{margin-top:0;background:var(--surface);border-color:var(--line)}
+/* Project page: one heading scale, metadata in a single row, files listed inline */
+.phead .short{color:var(--muted);line-height:1.5}
+.ptags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ptag{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);color:var(--muted)}
+.ptag .ico{width:12px;height:12px}
+.ptag-version{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 35%,var(--line));background:color-mix(in srgb,var(--brand) 10%,transparent)}
+.pmeta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:13px;color:var(--muted)}
+.pmeta span{display:inline-flex;align-items:center;gap:5px}.pmeta .ico{width:14px;height:14px}
+.pmeta b{color:var(--text);font-weight:600}
+.pact .vote-controls{gap:8px;flex:none}
+.pact{flex-wrap:nowrap}
+.pact .pdl{min-width:0}
+.pact .pdl>span:not(.file-count){overflow:hidden;text-overflow:ellipsis}
+@media (max-width:420px){.pact .vote-button{padding:0 12px}.pdl.download-locked .file-count{display:none}}
+.psec{margin:28px 0 0}
+.psec-title{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:18px;font-weight:700;letter-spacing:-.01em}
+.psec-count{font-size:13px;font-weight:500;color:var(--muted)}
+.pdesc .content-text{font-size:15.5px;line-height:1.7;color:var(--text);white-space:pre-wrap;margin:0}
+.pfile-list{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
+.pfile{display:flex;align-items:center;gap:12px;padding:12px}
+.pfile+.pfile{border-top:1px solid var(--line)}
+.pfile .file-type{width:42px;height:42px;border-radius:12px}
+.pfile-get{display:grid;place-items:center;width:40px;height:40px;padding:0;flex:none;border-radius:12px;background:var(--surface2);border:1px solid var(--line);color:var(--text)}
+.pfile-get:hover{border-color:var(--line2)}
+.pj .comments-panel{margin-top:28px;padding:0;background:none;border:0;box-shadow:none}
+.pj .comments-heading{padding-bottom:0;border-bottom:0;margin-bottom:4px}
+.pj .comments-heading .psec-title{margin:0}
+.comments-tools{gap:6px}
+.comments-heading select[hidden]{display:none}
+.comments-refresh{width:36px;height:36px;padding:0;display:grid;place-items:center}
+.comments-refresh .ico{width:17px;height:17px}
+.pj .discussion-list{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:0 14px;margin-top:8px}
+.pj .discussion-list:has(.comment-empty-card){border-style:dashed;background:none}
+.comment-empty-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px 8px;text-align:center;color:var(--muted)}
+.comment-empty-card .ico{width:24px;height:24px;margin-bottom:4px}
+.comment-empty-card p{margin:0;color:var(--text);font-weight:600}
+.comment-empty-card small{font-size:13px}
+/* Send stays quiet until there is something to send */
+.comment-form:has(textarea:placeholder-shown) .comment-send{background:var(--surface2);color:var(--muted);border-color:var(--line);filter:none}
+.search-short{display:none}
+@media (max-width:560px){.search-trigger .search-long{display:none}.search-trigger .search-short{display:inline}}
 dialog.lightbox{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#000;color:#fff}
 dialog.lightbox::backdrop{background:#000}
 .lb-track{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.lb-track::-webkit-scrollbar{display:none}
