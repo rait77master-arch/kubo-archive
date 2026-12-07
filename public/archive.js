@@ -159,7 +159,7 @@ async function loadCatalog(force=false){
   })();
   try{await catalogRequest}catch(error){catalogRequest=null;throw error}
 }
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 24;
 const listingStates = new Map();
 let listingRoute = '';
 let returnToListing = null;
