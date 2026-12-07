@@ -206,7 +206,7 @@ function syncAddButton() {
   const slot = $('addSlot');
   if (!slot) return;
   const button = slot.querySelector('[data-project-new]');
-  if (isAdmin() && !button) slot.innerHTML = `<button type="button" class="sbtn add-project" data-project-new>${ico('plus')}<span>Add project</span></button>`;
+  if (isAdmin() && !button) slot.innerHTML = `<button type="button" class="sbtn add-project" data-project-new aria-label="Add project">${ico('plus')}<span>Add project</span></button>`;
   else if (!isAdmin() && button) slot.innerHTML = '';
 }
 function grid() {
@@ -302,7 +302,7 @@ async function detail(id, focus){
     <h1>${esc(e.title)}</h1><p class="short">${esc(e.desc)}</p><div class="pby">${author(e,true)}<small>· ${daysAgo(e.date)==='today'?'today':daysAgo(e.date)+' ago'}</small></div>
     <div class="pact">${downloadButton}${voteControls(entryRating(e),'post',id,'Project rating')}</div>
     <div class="pcount">${ico('download')}<b data-download-count>${fmt(e.downloads)}</b> downloads</div></section>
-  <section class="pdesc"><p class="content-text">${esc(e.text)}</p></section>
+  <section class="panel pdesc" aria-labelledby="descTitle"><h2 class="row pdesc-title" id="descTitle">${ico('rules')} Description</h2><p class="content-text">${esc(e.text)}</p></section>
   ${commentSection(id)}</div>`;
   mountGallery();
   mountComments(id, focus)}

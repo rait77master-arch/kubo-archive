@@ -12,17 +12,8 @@ function renderSideMenu() {
   $('sideAccount').innerHTML = p
     ? `<button type="button" class="sm-account" data-profile-id="${esc(p.id)}">${avatarMarkup(p)}<span><b>${esc(p.name)}</b>${roleBadge(p)}</span></button>`
     : `<button type="button" class="sm-account" data-login><span class="sm-guest">${ico('user')}</span><span><b>Guest</b><small>Log in with Discord</small></span></button>`;
-  const manage = [
-    isAdmin() ? sideButton('data-project-new', 'plus', 'Add project') : '',
-    can('requests') ? sideLink('#/requests', 'request', 'Review requests') : '',
-    can('reports') ? sideLink('#/moderation', 'moderation', 'Moderation') : '',
-    can('users') ? sideLink('#/accounts', 'users', 'Accounts') : '',
-    isOwner() ? sideLink('#/roles', 'key', 'Roles') : '',
-    isOwner() ? sideButton('data-manage-filters', 'tag', 'Filters') : ''
-  ].join('');
   $('sideNav').innerHTML = `<h4>Menu</h4>${sideLink('#/', 'home', 'Home', 'home')}${sideLink('#/chat', 'chat', 'Chat', 'chat')}${sideLink('#/settings', 'settings', 'Settings', 'settings')}
-    <h4>Community</h4>${sideLink('#/rules', 'rules', 'Rules', 'rules')}${sideLink('#/users', 'users', 'Users', 'users')}${sideLink('#/requests', 'request', 'Requests', 'requests')}${sideLink('#/credits', 'star', 'Credits', 'credits')}
-    ${manage ? `<h4>Manage</h4>${manage}` : ''}`;
+    <h4>Community</h4>${sideLink('#/rules', 'rules', 'Rules', 'rules')}${sideLink('#/users', 'users', 'Users', 'users')}${sideLink('#/requests', 'request', 'Requests', 'requests')}${sideLink('#/credits', 'star', 'Credits', 'credits')}`;
   $('smDiscordIcon').innerHTML = ico('discord');
   setActiveTab(currentPage());
 }
@@ -276,9 +267,11 @@ app.addEventListener('submit', async event => {
 let membersQuery = '', membersTimer = 0, memberList = [];
 function memberCard(person) {
   const editable = isOwner() && person.role !== 'owner' && person.id !== accountProfile?.id;
+  const bannable = can('ban') && person.id !== accountProfile?.id && myRank() > (person.rank ?? 0);
   return `<article class="ucard" style="--role:${roleColor(person)}">${personButton(person, false)}
     <div class="nm"><b>${esc(person.name)}</b><div>${roleBadge(person)}</div><small>Joined ${esc(new Date(person.createdAt).toLocaleDateString())}</small></div>
-    ${editable ? `<button type="button" class="upen" data-edit-member="${esc(person.id)}" aria-label="Edit ${esc(person.name)}">${ico('pencil')}</button>` : ''}</article>`;
+    ${editable || bannable ? `<div class="uacts">${editable ? `<button type="button" class="upen" data-edit-member="${esc(person.id)}" aria-label="Edit ${esc(person.name)}">${ico('pencil')}</button>` : ''}${bannable
+      ? `<button type="button" class="upen danger" data-community-action="profile-ban" data-value="${esc(person.id)}" aria-label="Ban ${esc(person.name)}">${ico('ban')}</button>` : ''}</div>` : ''}</article>`;
 }
 async function loadMembers(signal, cursor) {
   const node = $('membersList');
