@@ -430,3 +430,10 @@ button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
 #addSlot:empty{display:none}
 .tbar .add-project{display:inline-flex;flex:none}
 .vc{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Cards: no rating on the listing (it lives on the project page); description takes only the space it needs */
+.cb .desc{min-height:0}
+@media (max-width:900px){.card .cf{display:none}}
+.cb{padding-bottom:12px}
+.cb .desc{margin-bottom:16px}
+.cmeta{margin-top:auto}
+.card .thumb{flex:none;aspect-ratio:auto;height:0;padding-bottom:56.25%}.card .thumb .ph-logo{position:absolute;inset:0;height:auto}
