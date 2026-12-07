@@ -112,7 +112,8 @@ async function readImage(request) {
 
 const projectActions = new Set(['project_create','project_update','project_delete','category_create','category_update','category_delete']);
 const roleActions = new Set(['role_create','role_update','role_delete','role_move']);
-const PERMISSIONS = ['users','reports','content','ban','roles','projects'];
+const PERMISSIONS = ['users','reports','content','ban','roles','projects','requests'];
+const requestActions = new Set(['request_create','request_review']);
 const ROLE_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 function color(value) {
@@ -192,6 +193,18 @@ function getQuery(action, q, actor) {
       return ['kubo_users', { actor, term: q.get('q') ? text(q.get('q'), 'search', 80, 1) : null,
         before_joined: before || null, before_id: uuid(q.get('beforeId'), 'user cursor') }];
     }
+    case 'members': {
+      const before = q.get('before');
+      if (before && (!/^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(before) || !Number.isFinite(Date.parse(before)))) invalid('member cursor');
+      if (!before !== !q.get('beforeId')) invalid('member cursor');
+      return ['kubo_members', { term: q.get('q') ? text(q.get('q'), 'search', 80, 1) : null,
+        before_joined: before || null, before_id: uuid(q.get('beforeId'), 'member cursor') }];
+    }
+    case 'requests': {
+      if (!actor) throw new HttpError(401, 'Sign in to continue.');
+      return ['kubo_requests', { actor, status_filter: choice(q.get('status') || 'new', ['new','accepted','done','declined'], 'status'),
+        before_id: id(q.get('before')) }];
+    }
     case 'notifications': {
       if (!actor) throw new HttpError(401, 'Sign in to continue.');
       return ['kubo_notifications', { actor, before_id: id(q.get('before')), count_only: q.get('count') === '1' }];
@@ -240,6 +253,15 @@ function writeQuery(action, body) {
     case 'role_move': return { key: roleKey(body.key), direction: choice(body.direction, ['up','down'], 'direction') };
     case 'read_notifications':
       return body.id ? { id: target() } : { through: id(body.through, 'notification ID', false) };
+    case 'request_create': return {
+      title: text(body.title, 'title', 80, 4),
+      category: text(body.category ?? '', 'category', 30, 0),
+      description: text(body.description ?? '', 'description', 400, 0),
+      link: body.link ? httpsLink(body.link, 'link') : ''
+    };
+    case 'request_review': return { id: target(), status: choice(body.status, ['new','accepted','done','declined'], 'status'),
+      reason: text(body.reason ?? '', 'reason', 140, 0) };
+    case 'profile_update': return { displayName: text(body.displayName ?? '', 'display name', 32, 0), bio: text(body.bio ?? '', 'bio', 160, 0) };
     case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
     case 'project_update': return { id: target(), ...projectFields(body) };
     case 'project_delete': return { id: target() };
@@ -264,6 +286,7 @@ const limits = {
   vote: [48, 'votes'], report: [5, 'reports'], read_notifications: [60, 'notifications'],
   project_create: [10, 'project_create'], project_update: [30, 'project_edit'], project_delete: [30, 'project_edit'],
   category_create: [20, 'categories'], category_update: [30, 'categories'], category_delete: [20, 'categories'],
+  request_create: [5, 'requests'], request_review: [60, 'request_review'], profile_update: [10, 'profile'],
   role_create: [20, 'roles'], role_update: [40, 'roles'], role_delete: [20, 'roles'], role_move: [60, 'roles']
 };
 
@@ -317,7 +340,9 @@ export default {
         if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key, maximum, seconds: 60 })) {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');
         }
-        const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write' : 'kubo_write';
+        if (action === 'profile_update') return json(await rpc('kubo_profile_write', { actor: profile.id, args }));
+        const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write'
+          : requestActions.has(action) ? 'kubo_request_write' : 'kubo_write';
         return json(await rpc(writer, { actor: profile.id, operation: action, args }));
       }
       return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
