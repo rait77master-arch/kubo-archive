@@ -411,12 +411,22 @@ button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
 .pe-photo .profile-avatar .ico{width:20px;height:20px}
 .pe-photo.loading{opacity:.5;pointer-events:none}
 .pe-row .icon-button{flex:none}
-#addSlot{display:flex;gap:6px}
+/* Card footer: author with role on the left, downloads and age as pills on the right */
+.cmeta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.cauthor{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto}
+.cauthor .profile-avatar{width:28px;height:28px;font-size:10px;box-shadow:0 0 0 2px var(--surface2)}
+.cauthor-name{display:flex;align-items:center;gap:7px;min-width:0}
+.cauthor-name b{font-size:14px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cauthor-name .badge{flex:none;font-size:9.5px;padding:2px 6px;border-radius:6px}
+.cstats{display:flex;align-items:center;gap:6px;flex:none}
+.cstat{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font:500 12.5px/1 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cstat .ico{width:13px;height:13px}
+.cstat:first-child{color:var(--text)}
+.no-times .cstat-time{display:none}
+.cb .cf{padding-top:12px}
+/* Archive toolbar: Add project and Filters always sit side by side */
+.tbar-tools{flex-wrap:nowrap}
+#addSlot{display:inline-flex;flex-wrap:nowrap;align-items:center;gap:6px;flex:none}
 #addSlot:empty{display:none}
-/* Card footer: author with role on the left, downloads and date on the right */
-.stx{justify-content:space-between;gap:10px;margin-top:14px}
-.stx .au{margin-left:0;flex:1 1 auto;min-width:0;gap:7px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;color:var(--text)}
-.stx .au .profile-avatar{width:22px;height:22px;font-size:9px}
-.stx .au b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.stx .au .badge{flex:none;font-size:10px}
-.stx .st-right{display:inline-flex;align-items:center;gap:12px;flex:none}
+.tbar .add-project{display:inline-flex;flex:none}
+.vc{min-width:0;overflow:hidden;text-overflow:ellipsis}
