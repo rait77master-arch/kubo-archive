@@ -73,20 +73,6 @@ function projectFields(body) {
   };
 }
 
-// Rules: a title and optional details. Credits: a name, optional text, photo and link.
-function pageItems(body) {
-  const key = choice(body.key, ['rules','credits'], 'page');
-  const items = list(body.items, 'items', 40).map(item => {
-    if (!item || typeof item !== 'object') invalid('item');
-    if (key === 'rules') return { title: text(item.title, 'rule', 120), text: text(item.text ?? '', 'rule details', 400, 0) };
-    const clean = { title: text(item.title, 'name', 60), text: text(item.text ?? '', 'credit text', 200, 0) };
-    clean.image = item.image ? httpsLink(item.image, 'photo') : '';
-    clean.link = item.link ? httpsLink(item.link, 'link') : '';
-    return clean;
-  });
-  return { key, items };
-}
-
 function categorySlug(name) {
   const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
   return (slug.length >= 2 ? slug : 'filter') + '-' + randomBytes(3).toString('hex');
@@ -174,7 +160,6 @@ async function parseBody(request) {
 function getQuery(action, q, actor) {
   switch (action) {
     case 'catalog': return ['kubo_catalog', { actor }];
-    case 'page': return ['kubo_page', { page_key: choice(q.get('key'), ['rules','credits'], 'page') }];
     case 'download': {
       const link = q.has('link') ? Number(q.get('link')) : 0;
       if (!Number.isInteger(link) || link < 0 || link > 9) invalid('download link');
@@ -276,7 +261,6 @@ function writeQuery(action, body) {
     };
     case 'request_review': return { id: target(), status: choice(body.status, ['new','accepted','done','declined'], 'status'),
       reason: text(body.reason ?? '', 'reason', 140, 0) };
-    case 'page_update': return pageItems(body);
     case 'profile_update': return { displayName: text(body.displayName ?? '', 'display name', 32, 0), bio: text(body.bio ?? '', 'bio', 160, 0) };
     case 'project_create': return { ...projectFields(body), requestId: uuid(body.requestId, 'request ID', false) };
     case 'project_update': return { id: target(), ...projectFields(body) };
@@ -302,7 +286,7 @@ const limits = {
   vote: [48, 'votes'], report: [5, 'reports'], read_notifications: [60, 'notifications'],
   project_create: [10, 'project_create'], project_update: [30, 'project_edit'], project_delete: [30, 'project_edit'],
   category_create: [20, 'categories'], category_update: [30, 'categories'], category_delete: [20, 'categories'],
-  request_create: [5, 'requests'], request_review: [60, 'request_review'], profile_update: [10, 'profile'], page_update: [20, 'pages'],
+  request_create: [5, 'requests'], request_review: [60, 'request_review'], profile_update: [10, 'profile'],
   role_create: [20, 'roles'], role_update: [40, 'roles'], role_delete: [20, 'roles'], role_move: [60, 'roles']
 };
 
@@ -357,7 +341,6 @@ export default {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');
         }
         if (action === 'profile_update') return json(await rpc('kubo_profile_write', { actor: profile.id, args }));
-        if (action === 'page_update') return json(await rpc('kubo_page_write', { actor: profile.id, args }));
         const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write'
           : requestActions.has(action) ? 'kubo_request_write' : 'kubo_write';
         return json(await rpc(writer, { actor: profile.id, operation: action, args }));

@@ -106,12 +106,6 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal((await projects()).length,1);
     await reply(app.write('project_delete',{ id:spare.id },cara),404);
 
-    assert.equal((await reply(app.get('page',{ key:'rules' }))).length,6);
-    await reply(app.write('page_update',{ key:'rules', items:[{ title:'Be kind' }] },alice),403);
-    await reply(app.write('page_update',{ key:'credits', items:[{ title:'X', link:'http://bad.example' }] },cara),400);
-    await reply(app.write('page_update',{ key:'credits', items:[{ title:'Kubo', text:'Thanks', image:'https://images.example.org/a.png', link:'https://kubo.example/' }] },cara));
-    assert.deepEqual(await reply(app.get('page',{ key:'credits' })),[{ title:'Kubo', text:'Thanks', image:'https://images.example.org/a.png', link:'https://kubo.example/' }]);
-    await reply(app.get('page',{ key:'other' }),400);
     await reply(app.write('category_create',{ name:'Resource packs', color:'#ff0000' },alice),403);
     await reply(app.write('category_create',{ name:'Bad', color:'red' },cara),400);
     const created = await reply(app.write('category_create',{ name:'Resource packs', color:'#FF0000' },cara));
