@@ -57,13 +57,13 @@ function stat(value, label) {
     h('div', { fontSize: 18, color: '#a1a1aa', marginTop: 8 }, label));
 }
 
-// Project card, split layout: the facts in a column on the left, the project's photo framed on the right.
+// Project card: the facts in a column on the left, the project's photo fading in from the right.
 function card(project, picture, avatar, host) {
   const len = project.title.length;
   const titleSize = len > 40 ? 46 : len > 22 ? 58 : 76;
   const summary = clip(project.summary, 110);
   const tag = [project.category, project.version].filter(Boolean).join(' · ');
-  const left = h('div', { width: 500, height: '100%', flexDirection: 'column', justifyContent: 'space-between', padding: '30px 8px 26px 30px' },
+  const left = h('div', { position: 'absolute', left: 0, top: 0, width: 600, height: H, flexDirection: 'column', justifyContent: 'space-between', padding: '54px 40px 50px 56px' },
     h('div', { alignItems: 'center' },
       img(LOGO, { width: 30, height: 34 }),
       h('div', { fontSize: 22, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
@@ -81,13 +81,18 @@ function card(project, picture, avatar, host) {
         h('div', { fontSize: 20, fontWeight: 800, color: '#fff' }, clip(project.author || SITE_NAME, 22)),
         h('div', { flex: 1 }),
         h('div', { fontSize: 19, color: '#a1a1aa' }, host))));
-  const right = h('div', { position: 'relative', width: PW, height: PH, borderRadius: 24, overflow: 'hidden', background: '#0a0a0a',
-      border: '1px solid #27272a', alignItems: 'center', justifyContent: 'center' },
-    picture ? img(picture, { position: 'absolute', left: 0, top: 0, width: PW, height: PH, objectFit: 'cover' })
-      : img(LOGO, { width: 260, height: 295, opacity: 0.22 }));
-  return h('div', { width: W, height: H, background: '#000', padding: 24, fontFamily: 'Inter, InterCyr, InterExt', gap: 24 }, left, right);
+  // The photo sits on the right and fades into the black behind the text, so it peeks out from the edge.
+  const backdrop = picture
+    ? img(picture, { position: 'absolute', right: 0, top: 0, width: PW, height: H, objectFit: 'cover' })
+    : img(LOGO, { position: 'absolute', right: 90, top: 120, width: 340, height: 386, opacity: 0.14 });
+  const fade = h('div', { position: 'absolute', right: 0, top: 0, width: PW, height: H,
+    backgroundImage: 'linear-gradient(90deg, #000 0%, rgba(0,0,0,.85) 14%, rgba(0,0,0,.32) 34%, rgba(0,0,0,0) 56%)' });
+  const edge = h('div', { position: 'absolute', right: 0, top: 0, width: PW, height: H,
+    backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 72%, rgba(0,0,0,.45) 100%)' });
+  return h('div', { position: 'relative', width: W, height: H, background: '#000', fontFamily: 'Inter, InterCyr, InterExt', overflow: 'hidden' },
+    backdrop, picture && fade, picture && edge, left);
 }
-const PW = W - 24 * 3 - 500, PH = H - 48;
+const PW = 780;
 
 // Site card: brand bar, headline and the three kinds of things the archive keeps.
 function siteCard(host) {
@@ -126,7 +131,7 @@ export default {
     let project = null;
     try { project = await findProject(url.searchParams.get('id')); } catch { project = null; }
     if (!project) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
-    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, PW, PH), photo(project.avatar, 96, 96)]);
+    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, PW, H), photo(project.avatar, 96, 96)]);
     return new ImageResponse(card(project, picture, avatar, host), {
       width: W, height: H, fonts: fontList,
       headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' }
