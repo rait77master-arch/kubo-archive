@@ -360,9 +360,6 @@ dialog.search-dialog{width:min(620px,94%);padding:0;margin-top:12vh;overflow:hid
 .comment-replies .comment-item+.comment-item{border-top:0}
 .comment-reply{grid-template-columns:28px minmax(0,1fr)}
 .comment-reply .person-button .profile-avatar,.comment-reply .avatar{width:28px;height:28px;flex-basis:28px}
-/* Users: pencil and ban side by side */
-.uacts{display:flex;gap:6px;flex:none}
-.upen.danger:hover{background:#e5484d;border-color:#e5484d;color:#fff}
 /* Download sheet spans the full width on phones */
 @media (max-width:600px){
   .community-dialog.sheet-dialog{width:100%;max-width:100%;margin:auto 0 0;inset-inline:0}
@@ -375,3 +372,51 @@ dialog.search-dialog{width:min(620px,94%);padding:0;margin-top:12vh;overflow:hid
   .tbar .add-project span{display:none}
   .tbar .add-project{width:40px;padding:0;justify-content:center}
 }
+/* Avatars keep their circle everywhere (a flex-basis used to squash them) */
+.person-button .profile-avatar,.people-result .profile-avatar,.project-author>.profile-avatar,.profile-avatar{flex:none}
+.cc .person-button .profile-avatar,.cc .profile-avatar{width:64px;height:64px;font-size:20px}
+.profile-dialog .profile-avatar{height:auto;aspect-ratio:1}
+/* Comment header: role right after the name, time after that */
+.comment-meta{align-items:center}
+.comment-meta time{flex-basis:100%;margin-top:-2px}
+/* Project card: author on the left with role */
+.cau{display:flex;align-items:center;gap:8px;margin-top:12px;min-width:0;font-size:13px}
+.cau .profile-avatar{width:24px;height:24px;font-size:9px}
+.cau b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cau .badge{flex:none;font-size:10px}
+.stx{margin-top:10px}
+/* Users: the whole card opens the profile */
+button.ucard{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
+.ucard>.profile-avatar{width:44px;height:44px;font-size:15px}
+.ucard .nm>span{display:block;margin-top:3px}
+.ucard>.ico{width:18px;height:18px;color:var(--muted);flex:none}
+#usersTools{gap:6px}
+/* Credits with photo, text and link */
+.cc p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.5}
+.cc-linked{color:inherit;text-decoration:none;transition:border-color .15s}
+.cc-linked:hover{border-color:var(--line2)}
+.cc-link{display:inline-flex;align-items:center;gap:5px;font:11px var(--mono);color:var(--muted)}
+.cc-link .ico{width:12px;height:12px}
+/* Rules / credits editor */
+.pe-list{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;counter-reset:rule}
+.pe-row{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:16px;background:var(--surface2);border:1px solid var(--line)}
+.pe-num{counter-increment:rule;font:13px var(--mono);color:var(--muted);width:24px;padding-top:12px;flex:none}
+.pe-num::before{content:counter(rule,decimal-leading-zero)}
+.pe-fields{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pe-fields input,.pe-fields textarea{width:100%;margin:0;background:var(--bg);font-size:15px}
+.pe-fields textarea{resize:none}
+.pe-photo{margin:0;cursor:pointer;flex:none}
+.pe-photo .profile-avatar{width:56px;height:56px;border:1px dashed var(--line2)}
+.pe-photo .profile-avatar .ico{width:20px;height:20px}
+.pe-photo.loading{opacity:.5;pointer-events:none}
+.pe-row .icon-button{flex:none}
+#addSlot{display:flex;gap:6px}
+#addSlot:empty{display:none}
+/* Card footer: author with role on the left, downloads and date on the right */
+.stx{justify-content:space-between;gap:10px;margin-top:14px}
+.stx .au{margin-left:0;flex:1 1 auto;min-width:0;gap:7px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;color:var(--text)}
+.stx .au .profile-avatar{width:22px;height:22px;font-size:9px}
+.stx .au b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.stx .au .badge{flex:none;font-size:10px}
+.stx .st-right{display:inline-flex;align-items:center;gap:12px;flex:none}
