@@ -443,3 +443,4 @@ button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
   .dpl{grid-template-columns:repeat(2,220px);gap:16px}
   .dcta{height:58px;font-size:17px}
 }
+.dc-icon{background:#000}.dc-icon img{transform:scale(1.22)}

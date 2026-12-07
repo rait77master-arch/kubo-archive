@@ -119,7 +119,7 @@ export async function setup() {
   let https;
   let certFiles;
   async function listen() {
-    const types = { '.html':'text/html', '.css':'text/css', '.js':'application/javascript' };
+    const types = { '.html':'text/html', '.css':'text/css', '.js':'application/javascript', '.png':'image/png', '.svg':'image/svg+xml' };
     certFiles = await mkdtemp(path.join(tmpdir(),'kubo-https-'));
     const key = path.join(certFiles,'key.pem');
     const cert = path.join(certFiles,'cert.pem');
@@ -137,7 +137,7 @@ export async function setup() {
           response = await handler.fetch(new Request(url,init));
         } else {
           const file = url.pathname === '/' ? '/index.html' : url.pathname;
-          if (!/^\/[a-zA-Z.]+$/.test(file)) throw new Error('Unknown asset');
+          if (!/^\/[a-zA-Z0-9-]+\.[a-z]+$/.test(file)) throw new Error('Unknown asset');
           response = new Response(await readFile(new URL('public' + file,root)), { headers:{
             'Content-Type':types[path.extname(file)] || 'application/octet-stream',
             ...Object.fromEntries(config.headers[0].headers.map(({key,value}) => [key,value]))

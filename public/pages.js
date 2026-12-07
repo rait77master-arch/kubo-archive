@@ -31,7 +31,7 @@ function discordBanner() {
   return `<section class="dcb" aria-label="Discord community">
     <div class="dmk" aria-hidden="true"><div class="dpl">${windows}</div></div>
     <div class="dc-body">
-      <div class="dc-server"><span class="dc-icon" data-discord-icon>${logoSvg()}</span><span class="dc-id"><b data-discord-name>Kubo</b><small>${ico('discord')}Discord server</small></span></div>
+      <div class="dc-server"><span class="dc-icon"><img src="/kubo-logo.png" alt="" decoding="async"></span><span class="dc-id"><b data-discord-name>Kubo</b><small>${ico('discord')}Discord server</small></span></div>
       <h2>Join the Kubo<br>Discord server</h2>
       <p>Drops, updates &amp; support — be the first to get new releases.</p>
       <div class="dc-stats" data-discord-stats hidden><span><i class="dc-dot on"></i><b data-discord-online></b> online</span><span><i class="dc-dot"></i><b data-discord-members></b> members</span></div>
@@ -49,13 +49,8 @@ async function loadDiscordInfo() {
     }
     const banner = document.querySelector('.dcb');
     if (!banner) return;
-    const { name, icon, members, online } = discordInfo;
+    const { name, members, online } = discordInfo;
     if (name) banner.querySelector('[data-discord-name]').textContent = name;
-    if (icon && /^https:\/\/cdn\.discordapp\.com\//.test(icon)) {
-      const img = document.createElement('img');
-      img.alt = ''; img.referrerPolicy = 'no-referrer'; img.decoding = 'async'; img.src = icon;
-      img.addEventListener('load', () => banner.querySelector('[data-discord-icon]').replaceChildren(img), { once: true });
-    }
     if (members != null) {
       banner.querySelector('[data-discord-members]').textContent = fmt(members);
       banner.querySelector('[data-discord-online]').textContent = online != null ? fmt(online) : '–';
