@@ -32,7 +32,7 @@ function discordBanner() {
     <div class="dmk" aria-hidden="true"><div class="dpl">${windows}</div></div>
     <div class="dc-body">
       <div class="dc-server"><span class="dc-icon"><img src="/kubo-logo.png" alt="" decoding="async"></span><span class="dc-id"><b data-discord-name>Kubo</b><small>${ico('discord')}Discord server</small></span></div>
-      <h2>Join the Kubo<br>Discord server</h2>
+      <h2>Join the Kubo <br>Discord server</h2>
       <p>Drops, updates &amp; support — be the first to get new releases.</p>
       <div class="dc-stats" data-discord-stats hidden><span><i class="dc-dot on"></i><b data-discord-online></b> online</span><span><i class="dc-dot"></i><b data-discord-members></b> members</span></div>
     </div>
