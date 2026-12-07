@@ -41,33 +41,34 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   }
   const alice=await windowFor('alice',true);
   const bob=await windowFor('bob');
-  await t.test('preserves archive search, navigation, details, download and theme settings', async () => {
+  await t.test('opens the archive, side menu, settings and the theme picker', async () => {
     await alice.goto(origin);
-    await alice.getByRole('heading',{ name:'Welcome to Kubo Archive' }).waitFor();
+    await alice.getByRole('heading',{ name:'Kubo Archive', exact:true }).waitFor();
     assert.equal(await alice.locator('html').getAttribute('data-theme'),'black');
     await alice.getByText('No projects yet.',{exact:true}).waitFor();
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
-    const tabs=alice.getByRole('navigation',{ name:'Main' });
-    assert.deepEqual(await tabs.getByRole('link').allTextContents(),['Home','Chat','Settings']);
-    await tabs.getByRole('link',{ name:'Settings' }).click();
+    await alice.getByRole('button',{ name:'Menu' }).click();
+    const menu=alice.getByRole('navigation',{ name:'Main' });
+    assert.deepEqual(await menu.getByRole('link').allTextContents(),['Home','Chat','Settings','Rules','Users','Requests','Credits']);
+    await menu.getByRole('link',{ name:'Settings' }).click();
     assert.equal(await alice.getByRole('link',{ name:/Discord server/ }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
-    assert.equal(await alice.getByRole('link',{ name:/^Publications|^Organizations|^Users/ }).count(),0);
-    await alice.getByRole('link',{ name:/^Themes/ }).click();
-    await alice.getByRole('heading',{ name:'Themes',exact:true }).waitFor();
-    await alice.getByRole('button',{ name:'Browse themes' }).click();
-    await alice.getByRole('dialog',{ name:'Themes' }).getByRole('radio',{ name:'Ocean theme' }).click();
-    await alice.getByRole('dialog',{ name:'Themes' }).waitFor({ state:'hidden' });
-    await alice.getByRole('radio',{ name:'Light' }).click();
+    assert.equal(await alice.getByRole('link',{ name:/^Publications|^Organizations/ }).count(),0);
+    await alice.locator('[data-theme-toggle]').click();
+    await alice.getByRole('radio',{ name:'Ocean theme' }).click();
+    assert.equal(await alice.locator('html').getAttribute('data-theme'),'ocean');
+    await alice.getByRole('searchbox',{ name:'Search themes' }).fill('paper');
+    await alice.getByRole('radio',{ name:'Paper theme' }).click();
     assert.equal(await alice.locator('html').getAttribute('data-mode'),'light');
     await alice.reload();
-    assert.equal(await alice.locator('html').getAttribute('data-theme'),'ocean');
+    assert.equal(await alice.locator('html').getAttribute('data-theme'),'paper');
     assert.equal(await alice.locator('html').getAttribute('data-mode'),'light');
-    await tabs.getByRole('link',{ name:'Settings' }).click();
-    await alice.getByRole('button',{ name:/^Reset settings/ }).click();
-    assert.equal(await alice.locator('html').getAttribute('data-theme'),'black');
+    await alice.locator('[data-theme-toggle]').click();
+    await alice.getByRole('radio',{ name:'Black theme' }).click();
     assert.equal(await alice.locator('html').getAttribute('data-mode'),'dark');
-    await tabs.getByRole('link',{ name:'Home' }).click();
-    assert.equal(await alice.getByRole('radiogroup',{ name:'Layout' }).count(),0);
+    await alice.goto(origin + '/#/rules');
+    await alice.getByRole('heading',{ name:'Rules', exact:true }).waitFor();
+    await alice.goto(origin + '/#/requests');
+    await alice.getByRole('heading',{ name:'Request a project' }).waitFor();
   });
   await t.test('signs in, displays Discord avatars and opens the profile dialog', async () => {
     for (const page of [alice,bob]) {
@@ -176,7 +177,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.getByText('Filter added').waitFor();
     await filters.getByRole('button',{name:'Close'}).click();
     await bob.getByRole('radio',{name:/^Resource packs/}).waitFor();
-    const options=await bob.locator('#filter [data-category]').evaluateAll(chips => chips.map(chip => chip.firstChild.textContent));
+    const options=await bob.locator('#filter [data-category]').evaluateAll(chips => chips.map(chip => chip.childNodes[1].textContent));
     assert.deepEqual(options,['All','Projects','Tools','Analyses','Resource packs']);
     await bob.getByRole('heading',{name:'Graphite HUD'}).click();
     await bob.getByRole('button',{name:'Edit project',exact:true}).click();
@@ -189,13 +190,14 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
     assert.equal(await alice.getByRole('button',{name:'Filters'}).count(),0);
     assert.match(await alice.locator('#grid article .thumb img').getAttribute('src'),/\/project-images\//);
-    await alice.getByRole('searchbox',{name:'Search the archive'}).fill('graphite');
-    assert.equal(await alice.locator('#grid article').count(),1);
-    await alice.getByRole('heading',{name:'Graphite HUD 2'}).click();
+    await alice.getByRole('button',{name:'Search the archive'}).click();
+    await alice.getByRole('searchbox',{name:'Search projects'}).fill('graphite');
+    assert.equal(await alice.locator('#searchResults [data-search-row]').count(),1);
+    await alice.keyboard.press('Enter');
     await alice.getByRole('button',{name:/^Download 2 files/}).waitFor();
     assert.equal(await alice.getByRole('button',{name:'Edit project',exact:true}).count(),0);
     await alice.getByRole('link',{name:'Back to archive'}).click();
-    assert.equal(await alice.getByRole('searchbox',{name:'Search the archive'}).inputValue(),'graphite');
+    await alice.locator('#grid article').first().waitFor();
     await backend.db.query("update public.profiles set role='member' where username='bob'");
   });
   await t.test('shares archive comments, allows author edits, restores connection', async () => {

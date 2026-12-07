@@ -113,7 +113,8 @@ const PERMISSIONS = [
   ['content','Remove content','Delete other people’s messages and comments'],
   ['ban','Ban accounts','Ban and unban people with a lower role'],
   ['roles','Assign roles','Give people any role below their own'],
-  ['projects','Manage projects','Add, edit and delete catalog projects and files']
+  ['projects','Manage projects','Add, edit and delete catalog projects and files'],
+  ['requests','Review requests','See project requests and accept or decline them']
 ];
 const ROLE_COLORS = ['#ff6b6b','#ff9f43','#f5c542','#2de3a0','#4dd0e1','#5c8dff','#a77bff','#ff5fa2','#8a8f9e'];
 
@@ -212,7 +213,8 @@ function hubButton(action, icon, label, value = '', tone = '') {
 function manageHub() {
   const tiles = [
     can('projects') && ['project','plus','Add project','Publish to the archive'],
-    can('users') && ['#/users','users','Users','Accounts, roles, bans'],
+    can('requests') && ['#/requests','request','Requests','Review what people asked for'],
+    can('users') && ['#/accounts','users','Accounts','Activity, roles, bans'],
     can('reports') && ['#/moderation','moderation','Moderation','Reports and history'],
     isOwner() && ['#/roles','key','Roles','Names and permissions'],
     isOwner() && ['filters','tag','Filters','Catalog categories'],
@@ -299,7 +301,7 @@ function pageError(node, error, retry) {
 }
 
 function pageShell(title, extra, content) {
-  app.innerHTML = `<div class="detail community-page"><p><a class="community-link" href="#/">← Back to archive</a></p>
+  app.innerHTML = `<div class="detail community-page"><p class="back-row"><a class="back" href="#/">${ico('chevronLeft')}<span>Back to archive</span></a></p>
     <div class="row between community-title"><h1>${title}</h1>${extra}</div>${content}</div>`;
 }
 
@@ -385,7 +387,7 @@ async function loadUsers(signal, cursor) {
 
 async function showUsers() {
   const signal = activePage.signal;
-  pageShell('Users', isOwner() ? `<a class="pill-button" href="#/roles">${ico('key')}<span>Roles</span></a>` : '', `<dl class="users-stats" id="usersStats"></dl>
+  pageShell('Accounts', isOwner() ? `<a class="pill-button" href="#/roles">${ico('key')}<span>Roles</span></a>` : '', `<dl class="users-stats" id="usersStats"></dl>
     <form class="users-search" role="search" data-users-search><label class="searchfield">${ico('search')}<input id="usersSearch" type="search" aria-label="Search accounts" placeholder="Name, @username or Discord ID" maxlength="80" value="${esc(usersQuery)}"></label>
       <button type="submit" class="white">Search</button></form>
     <p class="users-hint">Everyone who logged in with Discord, newest first. You can manage people whose role is below yours.</p>
@@ -393,7 +395,7 @@ async function showUsers() {
   await sessionReady;
   if (signal.aborted) return;
   if (!can('users')) {
-    pageShell('Users', '', '<p class="panel">Your role does not include viewing users.</p>');
+    pageShell('Accounts', '', '<p class="panel">Your role does not include viewing accounts.</p>');
     return;
   }
   loadUsers(signal).catch(error => pageError($('usersList'), error, route));
@@ -445,11 +447,14 @@ function notificationMarkup(note) {
   } else if (kind === 'comment_reply') {
     label = 'replied to your comment';
     href = '#/entry/' + data.postId + '/' + data.commentId;
+  } else if (kind === 'request_update') {
+    label = ({ accepted:'accepted your request', done:'added your request to the archive', declined:'declined your request' })[data.status] || 'updated your request';
   } else if (kind !== 'moderation') return '';
   else label = moderationLabels[data.action] || 'Moderation update';
   const title = href ? `<a class="community-link" href="${esc(href)}" data-notification-read="${note.id}">${esc(label)}</a>` : `<b>${esc(label)}</b>`;
   return `<div class="community-line notification-line ${note.read ? '' : 'unread'}">
     <div class="row">${note.actor ? personButton(note.actor) : ''} ${title} ${timeMarkup(note.date)}</div>
+    ${kind === 'request_update' ? `<p class="content-text"><b>${esc(data.title || '')}</b>${data.reason ? ' — ' + esc(data.reason) : ''}</p>` : ''}
     ${kind === 'moderation' ? `<p class="content-text">${esc(data.reason || '')}
       ${data.expiresAt ? `<small>Until ${timeMarkup(data.expiresAt)}</small>` : data.action === 'ban' ? '<small>Permanent</small>' : ''}
       ${data.role ? `<span class="badge">${esc(data.roleName || roleLabel(data.role))}</span>` : ''}</p>` : ''}
@@ -571,7 +576,8 @@ async function moderateAccount(action, profileId) {
     showToast('Moderation action saved');
     if (profileDialog.open) openProfile(profileId);
     if (currentPage() === 'moderation') loadModeration(activePage.signal);
-    if (currentPage() === 'users') loadUsers(activePage.signal).catch(error => pageError($('usersList'), error, route));
+    if (currentPage() === 'accounts') loadUsers(activePage.signal).catch(error => pageError($('usersList'), error, route));
+    if (currentPage() === 'users') route();
   });
 }
 

@@ -1,19 +1,23 @@
+const LOGO_VIEWBOX='223 187 577 655';
+const LOGO_PATH='M496.8 838.9L497.0 839.0L497.0 683.2L497.0 527.4L478.8 517.0L460.6 506.5L459.8 506.2L459.0 505.8L458.8 639.4L458.5 773.0L437.2 760.9L416.0 748.8L416.0 614.6L415.9 480.5L397.2 469.8L378.5 459.1L378.2 614.3L378.0 769.4L379.0 770.4L380.0 771.4L438.3 805.2L496.5 838.9L496.8 838.9ZM530.2 837.2L533.5 835.2L578.0 809.5L622.5 783.9L623.7 782.7L624.9 781.5L635.4 763.2L646.0 744.9L646.0 692.7L646.0 640.5L638.0 632.5L630.0 624.5L630.0 623.7L630.0 622.8L638.0 605.8L646.0 588.9L646.0 536.5L646.0 484.2L635.3 478.0L624.7 471.9L623.5 472.2L622.3 472.5L574.7 500.0L527.0 527.5L527.0 683.3L527.0 839.2L530.2 837.2ZM565.8 772.7L565.0 773.1L565.0 732.7L565.0 692.2L585.8 680.5L606.5 668.7L607.2 668.3L608.0 667.9L608.0 708.3L608.0 748.8L587.2 760.5L566.5 772.3L565.8 772.7ZM345.2 751.0L345.8 751.0L323.0 660.3L300.2 569.6L323.1 505.1L346.0 440.6L345.7 440.4L345.5 440.2L325.5 428.6L305.6 417.0L285.5 467.2L265.5 517.3L265.2 455.4L265.0 393.5L251.8 386.0L238.6 378.5L232.8 375.2L227.0 371.9L227.2 527.6L227.5 683.3L246.2 694.1L265.0 704.9L265.2 643.3L265.5 581.6L285.5 655.0L305.5 728.4L325.0 739.7L344.5 751.0L345.2 751.0ZM678.6 751.0L679.2 751.0L728.9 722.4L778.5 693.7L787.8 688.3L797.0 682.9L797.0 527.4L797.0 371.8L790.2 375.6L783.5 379.4L757.5 394.5L731.5 409.6L704.8 425.0L678.0 440.5L678.0 595.7L678.0 751.0L678.6 751.0ZM721.2 683.1L716.0 686.2L716.2 574.0L716.5 461.8L737.0 449.9L757.5 438.0L758.2 438.0L759.0 438.0L759.0 549.8L759.0 661.5L742.7 670.8L726.5 680.0L721.2 683.1ZM570.2 627.1L565.0 630.2L565.2 589.5L565.5 548.8L585.5 537.3L605.5 525.8L606.8 525.3L608.0 524.8L608.0 565.1L608.0 605.5L591.7 614.8L575.5 624.0L570.2 627.1ZM511.7 501.0L512.8 501.0L544.4 482.8L576.1 464.7L574.8 463.5L573.5 462.3L537.0 441.2L500.5 420.2L485.1 411.4L469.6 402.5L577.6 402.0L685.5 401.5L733.2 374.0L780.8 346.5L780.6 346.3L780.3 346.0L649.4 344.4L518.5 342.8L517.9 342.1L517.3 341.5L514.6 266.6L512.0 191.7L511.6 191.3L511.2 190.8L463.1 218.5L415.0 246.2L415.0 308.2L415.0 370.2L413.5 369.6L411.9 369.0L359.9 339.0L307.8 308.9L306.6 309.2L305.3 309.5L274.2 327.5L243.0 345.5L243.0 346.0L243.0 346.5L248.8 349.7L254.5 352.9L382.5 426.9L510.5 500.9L511.7 501.0Z';
 const $=id=>document.getElementById(id),app=$('app'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let cats={};let categoryList=[];const cat=slug=>cats[slug]||['Other','#8a8f9e'];let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');
 const discordInvite = 'https://discord.gg/xbPFykgEX4';
 
 function nav() {
   $('account').innerHTML = accountProfile
     ? `<button type="button" id="profileButton" class="profile-button" data-profile-id="${esc(accountProfile.id)}" aria-label="Account" aria-haspopup="dialog" aria-controls="profileDialog">${avatarMarkup(accountProfile)}</button>`
-    : '<button type="button" id="loginButton" class="login-button" aria-label="Log in with Discord" data-login>' + ico('discord') + '<span>Log in</span></button>';
+    : '<button type="button" id="loginButton" class="login-button" aria-label="Log in with Discord" data-login>' + ico('user') + '<span>Log in</span></button>';
   updateNotificationBadge();
+  renderSideMenu();
   if (currentPage() === 'settings') settingsPage();
 }
 
 function setActiveTab(page) {
   const tab = page === 'chat' ? 'chat'
-    : ['settings','themes','users','moderation','roles','discord'].includes(page) ? 'settings' : 'home';
-  document.querySelectorAll('#tabbar a').forEach(link => {
-    const on = link.dataset.tab === tab;
+    : ['settings','themes','moderation','roles','accounts'].includes(page) ? 'settings'
+    : ['rules','users','requests','credits'].includes(page) ? page : (page === 'entry' || !page || cats[page] || page === 'all') ? 'home' : '';
+  document.querySelectorAll('[data-nav]').forEach(link => {
+    const on = link.dataset.nav === tab;
     link.classList.toggle('on', on);
     if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
@@ -128,12 +132,20 @@ function reportLoginResult() {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   if (Object.hasOwn(AUTH_MESSAGES, result)) showAuthNotice(AUTH_MESSAGES[result]);
 }
-function art(e){let color=cat(e.c)[1];return `<svg viewBox="0 0 480 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="480" height="270" style="fill:var(--thumb)"/><rect x="45" y="32" width="390" height="205" rx="13" style="fill:var(--surface2);stroke:var(--line2)"/><path d="M45 62H435" style="stroke:var(--line2)"/><circle cx="62" cy="47" r="4" fill="${color}"/><text x="240" y="50" text-anchor="middle" fill="#aaa" font-size="10">KUBO / ${esc(cat(e.c)[0].toUpperCase())}</text>${Array.from({length:7},(_,i)=>`<rect x="65" y="${78+i*20}" width="${60+(i*29+e.id*11)%100}" height="5" rx="2" fill="${color}" opacity="${i===1?1:.4}"/>`).join('')}${Array.from({length:9},(_,i)=>{let h=20+(i*23+e.id*17)%100;return `<rect x="250" transform="translate(${i*18} 0)" y="${200-h}" width="11" height="${h}" rx="3" fill="${color}" opacity=".9"/>`}).join('')}</svg>`}
 function author(e,interactive=false){const role=e.author?roleBadge(e.author):'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
 function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
 function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
-function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:art(e)}
-function card(e){const rating=entryRating(e);return `<article style="--accent:${cat(e.c)[1]}"><a href="#/entry/${e.id}"><div class="thumb">${thumbMarkup(e)}</div><div class="body"><small class="accent">${esc(cat(e.c)[0].toUpperCase())}</small><h3>${esc(e.title)}</h3><p>${esc(e.desc)}</p>${author(e)}<div class="row foot between">${voteCounts(rating,e.downloads)}<span>${Math.floor((Date.now()-e.date)/86400000)}d ago</span></div></div></a></article>`}
+function slugOf(e){return (e.title||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').split('-')[0]||'project'}
+function placeholder(e){return `<span class="ph-logo">${logoSvg()}</span>`}
+function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:placeholder(e)}
+function daysAgo(date){const d=Math.floor((Date.now()-date)/86400000);return d<1?'today':d+'d'}
+function card(e){const rating=entryRating(e),href='#/entry/'+e.id,files=e.links.length;
+  return `<article class="card" data-href="${href}" style="--accent:${cat(e.c)[1]}">
+  <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${thumbMarkup(e)}<span class="th-tag">${esc(cat(e.c)[0])}</span></a>
+  <div class="cb"><div class="path">${esc(e.c)}/${esc(slugOf(e))} · ${files} ${files===1?'file':'files'}</div>
+    <h3><a href="${href}">${esc(e.title)}</a></h3><p class="desc">${esc(e.desc)}</p>
+    <div class="stx"><span title="Downloads">${ico('download')}${fmt(e.downloads)}</span><span>${daysAgo(e.date)}</span><span class="au">${avatarMarkup(e.author)}${esc(e.author?.name||'Former member')}</span></div>
+    <div class="cf">${files?`<button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button>`:''}${voteControls(rating,'post',e.id,'Rating for '+e.title)}</div></div></article>`}
 function isAdmin(){return can('projects')}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 async function loadCatalog(force=false){
@@ -156,20 +168,17 @@ let previousWasEntry = false;
 
 const SORTS = ['Newest','Oldest','Top','Downloads'];
 function search() {
-  return `<div class="search" id="archiveSearch">
-    <label class="searchfield"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search the archive" placeholder="Search the archive…"><kbd aria-hidden="true">/</kbd></label>
-    <div class="filters">
-      <div class="chip-row"><div class="chips" id="filter" role="radiogroup" aria-label="Category"></div></div>
-      <div class="list-tools">
-        <div class="seg" id="sort" role="radiogroup" aria-label="Sort by">${SORTS.map(s => `<button type="button" role="radio" data-sort="${s}">${s}</button>`).join('')}</div>
-      </div>
-    </div>
+  return `<div class="filt" id="archiveSearch">
+    <div class="chip-row"><div class="chips" id="filter" role="radiogroup" aria-label="Category"></div></div>
+    <div class="tbar"><span class="vc"><b id="visibleCount">0</b> projects</span><span class="tbar-tools"><span id="addSlot"></span>
+      <div class="sdrop"><button type="button" class="sbtn" id="sortButton" aria-haspopup="true" aria-expanded="false">${ico('sort')}<span id="sortLabel">Newest</span>${ico('chevronDown')}</button>
+        <div class="smenu" id="sort" role="radiogroup" aria-label="Sort by">${SORTS.map(s => `<button type="button" role="radio" data-sort="${s}">${s}</button>`).join('')}</div></div></span></div>
   </div>`;
 }
 function filterChips(state) {
   const count = slug => slug === 'all' ? entries.length : entries.filter(e => e.c === slug).length;
   return [['all','All'], ...Object.keys(cats).map(k => [k, cats[k][0]])].map(([slug, name]) =>
-    `<button type="button" class="chip" role="radio" aria-checked="${state.category === slug}" data-category="${esc(slug)}">${esc(name)}<span class="chip-count">${catalogLoaded ? count(slug) : ''}</span></button>`).join('');
+    `<button type="button" class="chip" role="radio" aria-checked="${state.category === slug}" data-category="${esc(slug)}">${slug === 'all' ? ico('grid') : `<i class="cdot" style="--c:${esc(cats[slug][1])}"></i>`}${esc(name)}<span class="chip-count">${catalogLoaded ? count(slug) : ''}</span></button>`).join('');
 }
 function markSegment(container, attr, value) {
   container?.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-checked', String(b.dataset[attr] === value)));
@@ -181,6 +190,7 @@ function refreshFilters() {
   if (state.category !== 'all' && !cats[state.category]) state.category = 'all';
   chips.innerHTML = filterChips(state);
   markSegment($('sort'), 'sort', state.sort);
+  if ($('sortLabel')) $('sortLabel').textContent = state.sort;
   const row = $('archiveSearch').querySelector('.chip-row');
   const button = row.querySelector('[data-manage-filters]');
   if (isOwner() && !button) row.insertAdjacentHTML('beforeend', `<button type="button" class="chip manage-filters" data-manage-filters>${ico('pencil')}Filters</button>`);
@@ -188,16 +198,16 @@ function refreshFilters() {
 }
 function updateFilters(change = {}) {
   const state = listingStates.get(listingRoute);
-  listingStates.set(listingRoute, {...state, q:$('q').value, ...change, page:1});
+  listingStates.set(listingRoute, {...state, ...change, page:1});
   refreshFilters();
   grid();
 }
 function syncAddButton() {
-  const hero = app.querySelector('.hero');
-  if (!hero) return;
-  const button = hero.querySelector('[data-project-new]');
-  if (isAdmin() && !button) hero.insertAdjacentHTML('beforeend', `<button type="button" class="white add-project" data-project-new>${ico('plus')}Add project</button>`);
-  else if (!isAdmin() && button) button.remove();
+  const slot = $('addSlot');
+  if (!slot) return;
+  const button = slot.querySelector('[data-project-new]');
+  if (isAdmin() && !button) slot.innerHTML = `<button type="button" class="sbtn add-project" data-project-new>${ico('plus')}<span>Add project</span></button>`;
+  else if (!isAdmin() && button) slot.innerHTML = '';
 }
 function grid() {
   syncAddButton();
@@ -218,9 +228,8 @@ function grid() {
   state.page = Math.min(state.page, pages);
   const offset = (state.page - 1) * PAGE_SIZE;
   const visible = list.slice(offset, offset + PAGE_SIZE);
-  $('grid').classList.toggle('bento', state.page === 1 && !query && visible.length > 2);
-  const counter = $('archiveCount');
-  if (counter) counter.textContent = catalogLoaded ? `Archive · ${fmt(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Archive';
+  if ($('visibleCount')) $('visibleCount').textContent = fmt(list.length);
+  renderAnnouncement();
   $('grid').innerHTML = visible.map(card).join('') ||
     `<p class="community-empty">${catalogLoaded ? (entries.length ? 'No matching projects.' : 'No projects yet.') : 'Loading projects…'}</p>`;
   $('pageStatus').textContent = visible.length
@@ -241,32 +250,27 @@ function goToPage(page) {
   state.page = page;
   grid();
   $('grid').focus({preventScroll:true});
-  $('archiveSearch').scrollIntoView({block:'start'});
+  $('grid').scrollIntoView({block:'start'});
 }
 function showListing(route) {
   listingRoute = route;
   if (!listingStates.has(route)) {
     const category = route && route !== 'all' ? route : 'all';
-    listingStates.set(route, {q:'',category,sort:SORTS.includes(prefs.sort) ? prefs.sort : 'Newest',page:1});
+    listingStates.set(route, {q:'',category,sort:'Newest',page:1});
   }
-  const title = route
-    ? esc(cats[route]?.[0] || ({all:'All uploads'})[route] || 'Archive')
-    : 'Welcome to <em>Kubo Archive</em>';
-  const subtitle = route
-    ? 'Browse original community contributions.'
-    : 'An independent archive for open-source projects, tools and security research.';
-  const addButton = isAdmin() ? `<button type="button" class="white add-project" data-project-new>${ico('plus')}Add project</button>` : '';
-  app.innerHTML = `<div class="hero"><div class="eyebrow"><span class="dot" aria-hidden="true"></span><span id="archiveCount">Archive</span></div><h1>${title}</h1><p>${subtitle}</p>${addButton}</div>${search()}
+  app.innerHTML = `<h1 class="sr-only">${route ? esc(cats[route]?.[0] || 'All uploads') : 'Kubo Archive'}</h1>
+    <div class="home-col">${search()}
+    <div class="ann" id="announcement" hidden></div>
+    ${discordBanner()}
     <p id="pageStatus" class="sr-only" role="status"></p>
     <div class="grid" id="grid" role="region" aria-label="Archive results" tabindex="-1"></div>
-    <div class="pagination" id="pagination" role="navigation" aria-label="Archive pages"></div>`;
-  $('q').value = listingStates.get(route).q;
+    <div class="pagination" id="pagination" role="navigation" aria-label="Archive pages"></div></div>`;
   refreshFilters();
   grid();
   loadArchiveRatings();
 }
 document.addEventListener('click', event => {
-  if (event.target.closest('a[href^="#/entry/"]') && $('q')) {
+  if (event.target.closest('a[href^="#/entry/"],.card[data-href]') && $('grid')) {
     returnToListing = {hash:location.hash || '#/', scroll:window.scrollY};
   }
 });
@@ -284,19 +288,23 @@ async function detail(id, focus){
   }
   const e=entries.find(e=>e.id===id);
   if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
-  const manage=isAdmin()?`<div class="row"><button type="button" class="icon-button" data-project-edit="${e.id}" aria-label="Edit project">${ico('pencil')}</button><button type="button" class="icon-button danger" data-project-delete="${e.id}" aria-label="Delete project">${ico('trash')}</button></div>`:'';
+  const manage=isAdmin()?`<div class="row manage"><button type="button" class="icon-button" data-project-edit="${e.id}" aria-label="Edit project">${ico('pencil')}</button><button type="button" class="icon-button danger" data-project-delete="${e.id}" aria-label="Delete project">${ico('trash')}</button></div>`:'';
   const photos=e.images.map(safeImage).filter(Boolean);
-  const gallery=photos.length?`<div class="project-gallery${photos.length===1?' single':''}" role="group" aria-label="Photos">${photos.map((src,i)=>`<button type="button" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>`:'';
+  const slides=photos.length?photos.map((src,i)=>`<button type="button" class="sl" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer" draggable="false"></button>`).join('')
+    :`<div class="sl sl-empty" style="--accent:${cat(e.c)[1]}">${placeholder(e)}</div>`;
+  const gallery=`<div class="project-gallery car${photos.length===1?' single':''}" id="car" role="group" aria-label="Photos">${slides}</div>${photos.length>1?`<div class="dots" id="carDots">${photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`;
   const files=e.links.length;
-  const downloadButton=!files?'':accountProfile?`<button type="button" class="white download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
-    :`<button type="button" class="white download-open download-locked" data-login-required="download files">${ico('discord')}<span>Log in to download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
-  app.innerHTML=`<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p>
+  const downloadButton=!files?'':accountProfile?`<button type="button" class="pdl download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
+    :`<button type="button" class="pdl download-open download-locked" data-login-required="download files">${ico('discord')}<span>Log in to download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
+  app.innerHTML=`<div class="detail pj"><p class="back-row"><a href="#/" class="back" data-back-archive>${ico('chevronLeft')}<span>Back to archive</span></a></p>
   ${gallery}
-  <div class="panel project-head"><div class="row between project-top"><span class="tag" style="--accent:${cat(e.c)[1]}">${esc(cat(e.c)[0])}</span><button type="button" class="share-button" data-share="${id}" aria-label="Share project" title="Share">${ico('share')}</button></div><h1>${esc(e.title)}</h1><p class="project-summary">${esc(e.desc)}</p>${author(e,true)}
-    ${downloadButton}
-    <div class="row between project-actions"><div class="row">${voteControls(entryRating(e),'post',id,'Project rating')}<span class="download-count" aria-label="${fmt(e.downloads)} downloads">↓ <b data-download-count>${fmt(e.downloads)}</b></span></div>${manage}</div></div>
-  <div class="panel"><h2>Description</h2><p class="content-text">${esc(e.text)}</p></div>
+  <section class="phead"><div class="row between project-top"><span class="pcat"><i class="cdot" style="--c:${cat(e.c)[1]}"></i>${esc(cat(e.c)[0])}</span><div class="row">${manage}<button type="button" class="icon-button share-button" data-share="${id}" aria-label="Share project" title="Share">${ico('share')}</button></div></div>
+    <h1>${esc(e.title)}</h1><p class="short">${esc(e.desc)}</p><div class="pby">${author(e,true)}<small>· ${daysAgo(e.date)==='today'?'today':daysAgo(e.date)+' ago'}</small></div>
+    <div class="pact">${downloadButton}${voteControls(entryRating(e),'post',id,'Project rating')}</div>
+    <div class="pcount">${ico('download')}<b data-download-count>${fmt(e.downloads)}</b> downloads</div></section>
+  <section class="pdesc"><p class="content-text">${esc(e.text)}</p></section>
   ${commentSection(id)}</div>`;
+  mountGallery();
   mountComments(id, focus)}
 async function shareProject(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
@@ -307,8 +315,8 @@ async function shareProject(id){
     const ok=document.execCommand('copy');field.remove();showToast(ok?'Link copied — paste it in Discord':url,!ok)}
 }
 function openPhoto(index){
-  const e=entries.find(e=>e.id===+location.hash.split('/')[2]);const src=safeImage(e?.images[index]);if(!src)return;
-  $('modalBody').innerHTML=`<img class="photo-view" src="${esc(src)}" alt="" referrerpolicy="no-referrer">`;modal.showModal();
+  const e=entries.find(e=>e.id===+location.hash.split('/')[2]);const photos=(e?.images||[]).map(safeImage).filter(Boolean);if(!photos[index])return;
+  openLightbox(photos,index);
 }
 function fileType(url){try{const ext=new URL(url).pathname.split('/').pop().split('.').slice(1).pop();return ext&&/^[a-z0-9]{1,5}$/i.test(ext)?ext.toUpperCase():'LINK'}catch{return 'LINK'}}
 function fileSize(n){if(n==null||n==='')return '';n=Number(n);const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return `${n<10&&i?n.toFixed(1):Math.round(n)} ${u[i]}`}
@@ -509,16 +517,20 @@ function route() {
   const [page,id,focus] = location.hash.replace(/^#\/?/,'').split('/');
   document.body.classList.toggle('chat-route', page === 'chat');
   setActiveTab(page);
-  for (const id of ['downloadDialog','themesDialog']) $(id).close();
+  for (const id of ['downloadDialog','sideMenu','searchDialog','lightbox']) $(id).close();
   const restoreScroll = previousWasEntry && returnToListing?.hash === (location.hash || '#/');
   if (page === 'entry') detail(+id, +focus || null);
   else if (page === 'chat') chat(+id || null);
   else if (['community','post','organizations'].includes(page)) { location.replace('#/'); return; }
-  else if (page === 'users') showUsers();
+  else if (page === 'users') showMembers();
+  else if (page === 'accounts') showUsers();
+  else if (page === 'requests') showRequests();
+  else if (page === 'rules') showRules();
+  else if (page === 'credits') showCredits();
   else if (page === 'moderation') showModeration();
   else if (page === 'roles') showRoles();
   else if (page === 'settings') settingsPage();
-  else if (page === 'themes') themesPage();
+  else if (page === 'themes') { location.replace('#/settings'); return; }
   else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;
   else showListing(page);
   previousWasEntry = page === 'entry';
@@ -552,6 +564,10 @@ const iconPaths={
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.8 3 2.6 3.5 5.2"/>',
 
   home:'<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
+  sort:'<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',chevronDown:'<path d="m6 9 6 6 6-6"/>',chevronLeft:'<path d="m15 18-6-6 6-6"/>',
+  rules:'<path d="M5 4h11l3 3v13H5Z"/><path d="M9 10h6M9 14h6M9 18h3"/>',star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
+  request:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',megaphone:'<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>',
+  send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
   up:'<path d="M7 10v11"/><path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z"/>',
   down:'<path d="M17 14V3"/><path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9Z"/>',
   reply:'<path d="m10 6-6 6 6 6M4 12h11a5 5 0 0 1 5 5v2"/>',
@@ -582,85 +598,38 @@ prefs.graphiteDefault = true;
 prefs.blackDefault = true;
 saveLocal(SETTINGS_KEY, prefs);
 
-const THEMES=[
-{id:'black',name:'Black',bg:'#000000',surface:'#0f0f10',surface2:'#18181a',brand:'#f4f4f5',brand2:'#a1a1aa',text:'#f7f7f8',muted:'#a3a3ab',on:'#000000'},
-{id:'kubo',name:'Kubo',bg:'#101433',surface:'#182050',surface2:'#1e2860',brand:'#5b7cff',brand2:'#b45cff',text:'#f4f6ff',muted:'#9fa8e0',on:'#fff'},
-{id:'grape',name:'Grape',bg:'#1a0a2e',surface:'#2a1248',surface2:'#341a5a',brand:'#c04cff',brand2:'#ff4fd8',text:'#fbf3ff',muted:'#c4a3e6',on:'#fff'},
-{id:'ocean',name:'Ocean',bg:'#06172b',surface:'#0c2742',surface2:'#12334f',brand:'#1ea7ff',brand2:'#2ef2c8',text:'#effaff',muted:'#8fc3dd',on:'#03121f'},
-{id:'emerald',name:'Emerald',bg:'#05201a',surface:'#0b2f27',surface2:'#113a31',brand:'#17d98a',brand2:'#c8f230',text:'#f0fff7',muted:'#92cdb5',on:'#04170f'},
-{id:'sunset',name:'Sunset',bg:'#260f10',surface:'#391a1a',surface2:'#452121',brand:'#ff6a3d',brand2:'#ffc233',text:'#fff5ee',muted:'#dba99a',on:'#2a0d05'},
-{id:'rose',name:'Rose',bg:'#270c1f',surface:'#3b1431',surface2:'#491a3c',brand:'#ff4fa3',brand2:'#ff9f6b',text:'#fff0f7',muted:'#e0a3c2',on:'#2b0618'},
-{id:'neon',name:'Neon',bg:'#04060d',surface:'#0c1020',surface2:'#121830',brand:'#00f0ff',brand2:'#ff2bd6',text:'#eefcff',muted:'#7fb3c4',on:'#02131a'},
-{id:'classic',name:'Classic',bg:'#1b1c21',surface:'#23242a',surface2:'#25262c',brand:'#a5a8ff',brand2:'#83aaff',text:'#f5f5f7',muted:'#96979f',on:'#202126'},
-{id:'midnight',name:'Midnight',bg:'#05070f',surface:'#0d1220',surface2:'#131a2e',brand:'#6ea8ff',brand2:'#8a7dff',text:'#eef3ff',muted:'#8d9bc0',on:'#04101f'},
-{id:'crimson',name:'Crimson',bg:'#1c0709',surface:'#2c0d11',surface2:'#38131a',brand:'#ff3b4e',brand2:'#ff8a5c',text:'#fff1f1',muted:'#d49a9f',on:'#fff'},
-{id:'gold',name:'Gold',bg:'#1a1405',surface:'#2a200a',surface2:'#352910',brand:'#ffc83a',brand2:'#ff9a2e',text:'#fffaee',muted:'#d4be85',on:'#231800'},
-{id:'mint',name:'Mint',bg:'#061c1c',surface:'#0c2a2a',surface2:'#123636',brand:'#4df0d6',brand2:'#5cb8ff',text:'#effffd',muted:'#8fcfc6',on:'#03171a'},
-{id:'lavender',name:'Lavender',bg:'#17142b',surface:'#221e3d',surface2:'#2b2650',brand:'#a99bff',brand2:'#ff9bd6',text:'#f6f3ff',muted:'#b3accf',on:'#170f33'},
-{id:'forest',name:'Forest',bg:'#0b1a0d',surface:'#132a16',surface2:'#1a351d',brand:'#7fcf5a',brand2:'#e6c94a',text:'#f1fff2',muted:'#9cc7a0',on:'#06160a'},
-{id:'graphite',name:'Graphite',bg:'#121214',surface:'#1b1b1f',surface2:'#232329',brand:'#e4e4ea',brand2:'#9aa0b5',text:'#f6f6f8',muted:'#a7a7b1',on:'#121214'},
-{id:'cyber',name:'Cyber',bg:'#0e0a1f',surface:'#191233',surface2:'#211844',brand:'#fcee09',brand2:'#ff2a6d',text:'#fffde8',muted:'#b6a9d8',on:'#1a1500'},
-{id:'aurora',name:'Aurora',bg:'#08162a',surface:'#0f2440',surface2:'#16304f',brand:'#3ef0a0',brand2:'#7a6bff',text:'#eefff8',muted:'#8fc2c9',on:'#03150f'},
-{id:'coffee',name:'Coffee',bg:'#1a110c',surface:'#2a1c14',surface2:'#35241a',brand:'#d6a273',brand2:'#f0cf9a',text:'#fbf2e8',muted:'#c4a68b',on:'#20130a'},
-{id:'dracula',name:'Dracula',bg:'#1e1f29',surface:'#282a36',surface2:'#303243',brand:'#bd93f9',brand2:'#ff79c6',text:'#f8f8f2',muted:'#a3a7c7',on:'#1e1f29'},
-{id:'nord',name:'Nord',bg:'#1f2430',surface:'#2a3142',surface2:'#323b4f',brand:'#88c0d0',brand2:'#81a1c1',text:'#eceff4',muted:'#9aa8c0',on:'#1b2230'}];
-const systemLight = window.matchMedia('(prefers-color-scheme: light)');
-systemLight.addEventListener?.('change', () => { if (prefs.mode === 'system') { applyTheme(); refreshThemeViews(); } });
-function currentTheme(){return THEMES.find(x=>x.id===prefs.theme)||THEMES.find(x=>x.id===DEFAULT_THEME)}
-function effectiveMode(){return prefs.mode==='system'?(systemLight.matches?'light':'dark'):prefs.mode==='light'?'light':'dark'}
-function modeLabel(){return prefs.mode==='system'?'System':effectiveMode()==='light'?'Light':'Dark'}
+const THEME_GROUPS={
+  Neutral:[['Black',0,0],['Graphite',220,6],['Slate',215,14],['Carbon',0,0,1],['Onyx',30,4],['Ash',40,5]],
+  Cool:[['Midnight',230,45],['Ocean',205,55],['Arctic',195,35],['Steel',210,22],['Nebula',250,40],['Sapphire',222,60]],
+  Warm:[['Mocha',22,25],['Ember',14,55],['Amber',36,60],['Rust',10,40],['Sand',40,28],['Copper',25,45]],
+  Nature:[['Forest',145,35],['Moss',95,25],['Teal',175,45],['Mint',160,40],['Olive',70,30],['Pine',155,30]],
+  Light:[['Light',0,0,'L'],['Paper',40,30,'L'],['Cloud',215,30,'L'],['Latte',28,35,'L'],['Mint Light',155,30,'L'],['Rose Light',340,40,'L'],['Lavender',265,40,'L'],['Sky',200,55,'L']],
+  Vibrant:[['Plum',280,35],['Violet',265,55],['Rose',340,45],['Crimson',355,60],['Sakura',330,40],['Cyber',300,70],['Neon',120,70],['Lagoon',190,70]]
+};
+// Converts the HSL theme recipe to hex so that the existing color helpers keep working.
+function hsl(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return hex([f(0)*255,f(8)*255,f(4)*255])}
+const THEMES=Object.entries(THEME_GROUPS).flatMap(([group,list])=>list.map(([name,h,s,alt])=>{
+  const id=name.toLowerCase().replace(/\s+/g,'-');
+  if(alt==='L')return {id,name,group,light:true,bg:name==='Light'?'#f5f5f6':hsl(h,s,96),surface:'#ffffff',surface2:name==='Light'?'#eeeef0':hsl(h,s,92.5),
+    brand:name==='Light'?'#0d0d10':hsl(h,Math.max(s,40),22),brand2:name==='Light'?'#0d0d10':hsl(h,60,45),text:'#0d0d10',muted:'#64646c',on:'#ffffff'};
+  const l0=alt?5:name==='Black'?0:3;
+  return name==='Black'?{id,name,group,bg:'#000000',surface:'#0c0c0c',surface2:'#151515',brand:'#ffffff',brand2:'#ffffff',text:'#f1f1f1',muted:'#8a8a92',on:'#000000'}
+    :{id,name,group,bg:hsl(h,s,l0),surface:hsl(h,s,l0+4),surface2:hsl(h,s,l0+7.5),brand:'#ffffff',brand2:s<8?hsl(h,8,85):hsl(h,75,70),text:'#f1f1f1',muted:'#8a8a92',on:'#000000'};
+}));
+function currentTheme(){return THEMES.find(x=>x.id===prefs.theme)||THEMES[0]}
+function effectiveMode(){return currentTheme().light?'light':'dark'}
 function rgb(hex){const h=hex.replace('#','');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))}
 function hex(c){return '#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('')}
-function mix(a,b,t){const x=rgb(a),y=rgb(b);return hex(x.map((v,i)=>v+(y[i]-v)*t))}
-function luminance(c){return rgb(c).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)}
-function contrast(a,b){const [x,y]=[luminance(a),luminance(b)].sort((m,n)=>n-m);return (x+.05)/(y+.05)}
-function deepen(c,bg,min){let out=c;for(let t=.05;contrast(out,bg)<min&&t<=1;t+=.05)out=mix(c,'#000000',t);return out}
-// Each theme is drawn for dark mode; its light version keeps the theme's hues on a pale ground.
-function palette(t,mode=effectiveMode()){
-  if(mode!=='light')return t;
-  const bg=mix('#f6f6f8',t.brand,.06),surface='#ffffff',surface2=mix('#eeeef2',t.brand,.1);
-  // Near-grey accents (Black, Graphite, Classic) turn almost black so buttons keep their weight on white.
-  const grey=c=>{const v=rgb(c);return Math.max(...v)-Math.min(...v)<40};
-  const brand=grey(t.brand)?mix(t.brand,'#000000',.86):deepen(t.brand,'#ffffff',4.5),brand2=grey(t.brand2)?mix(t.brand2,'#000000',.6):deepen(t.brand2,'#ffffff',3);
-  return {...t,bg,surface,surface2,brand,brand2,text:mix('#14141a',t.bg,.3),muted:deepen(mix('#5c5c66',t.brand,.15),bg,4.6),on:contrast('#ffffff',brand)>=4.5?'#ffffff':'#111111'};
-}
+function palette(t){return t}
 function applyTheme(){
-  const t=currentTheme(),mode=effectiveMode(),p=palette(t,mode),root=document.documentElement,r=root.style;
+  const t=currentTheme(),mode=effectiveMode(),root=document.documentElement,r=root.style;
   root.dataset.theme=t.id;root.dataset.mode=mode;r.colorScheme=mode;
-  ['bg','surface','surface2','brand','brand2','text','muted'].forEach(k=>r.setProperty('--'+k,p[k]));
-  r.setProperty('--on-brand',p.on);setIcon(p);
+  ['bg','surface','surface2','brand','brand2','text','muted'].forEach(k=>r.setProperty('--'+k,t[k]));
+  r.setProperty('--on-brand',t.on);setIcon(t);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',t.bg);
 }
-function setTheme(id){
-  prefs.theme=id;saveLocal(SETTINGS_KEY,prefs);applyTheme();refreshThemeViews();
-  if($('themesDialog').open)setTimeout(()=>$('themesDialog').close(),180);
-}
-function setMode(mode){prefs.mode=mode;saveLocal(SETTINGS_KEY,prefs);applyTheme();refreshThemeViews()}
-function miniWindow(t,mode){
-  const p=palette(t,mode);
-  return `<span class="mini" style="--m-bg:${p.bg};--m-surface:${p.surface};--m-s2:${p.surface2};--m-text:${p.text};--m-muted:${p.muted};--m-brand:${p.brand};--m-brand2:${p.brand2}">
-    <span class="m-top"><i class="m-logo"></i><b class="m-line" style="width:34%"></b><i class="m-pill"></i></span>
-    <span class="m-hero"><b class="m-line m-h1"></b><b class="m-line m-accent"></b></span>
-    <span class="m-cards"><span class="m-card">${[60,32,86,46,70].map(h=>`<i style="height:${h}%"></i>`).join('')}</span><span class="m-card m-card-2">${[40,76,56].map(h=>`<i style="height:${h}%"></i>`).join('')}</span></span>
-    <span class="m-tab"><i class="on"></i><i></i><i></i></span></span>`;
-}
-function themeCard(t){
-  const on=currentTheme().id===t.id;
-  return `<button type="button" role="radio" aria-checked="${on}" aria-label="${t.name} theme" class="theme-card${on?' on':''}" data-t="${t.id}">${miniWindow(t,effectiveMode())}<span class="t-row"><span class="t-name">${t.name}</span><span class="t-check" aria-hidden="true">✓</span></span></button>`;
-}
-function openThemes(){
-  $('themesSub').textContent=`${THEMES.length} themes · previews in ${effectiveMode()} mode`;
-  $('themeGrid').innerHTML=THEMES.map(themeCard).join('');
-  $('themesDialog').showModal();
-  $('themeGrid').querySelector('[aria-checked="true"]')?.focus();
-}
-function refreshThemeViews(){
-  if($('themesDialog').open){
-    $('themeGrid').querySelectorAll('.theme-card').forEach(b=>{const on=b.dataset.t===currentTheme().id;b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on))});
-  }
-  const page=currentPage();
-  if(page==='themes')themesPage();
-  else if(page==='settings')settingsPage();
-}
+function setTheme(id){prefs.theme=id;saveLocal(SETTINGS_KEY,prefs);applyTheme();refreshThemeViews()}
+function refreshThemeViews(){if(currentPage()==='settings')refreshThemePicker()}
 function applyPrefs(){
   applyTheme();
   const b=document.body.classList;
@@ -676,66 +645,12 @@ function switchRow(key,title,description=''){
 function navRow(href,icon,title,description='',external=false){
   return `<a class="setting-row" href="${href}"${external?' target="_blank" rel="noopener noreferrer"':''}><span class="row-icon">${ico(icon)}</span><span class="grow"><b>${title}</b>${description?`<small>${description}</small>`:''}</span>${ico('chevron')}</a>`;
 }
-function settingsPage(){
-  const p=accountProfile,t=currentTheme(),pal=palette(t);
-  const account=p
-    ?`<button type="button" class="setting-row settings-account" data-profile-id="${esc(p.id)}">${avatarMarkup(p)}<span class="grow"><b>${esc(p.name)}</b><span>${roleBadge(p)}</span></span>${ico('chevron')}</button>`
-    :`<button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button>`;
-  const community=[
-    can('users')?navRow('#/users','users','Users'):'',
-    can('reports')?navRow('#/moderation','moderation','Moderation'):'',
-    isOwner()?navRow('#/roles','key','Roles'):'',
-    navRow(discordInvite,'discord','Discord server','',true)
-  ].join('');
-  app.innerHTML=`<div class="detail settings-page"><h1>Settings</h1>
-  <div class="settings-list account-card">${account}</div>
-  <section class="settings-group" aria-labelledby="setLook"><h2 class="section-title" id="setLook">Appearance</h2><div class="settings-list">
-    <a class="setting-row" href="#/themes"><span class="grow"><b>Themes</b><small>${esc(t.name)} · ${modeLabel()}</small></span><span class="theme-dots" aria-hidden="true">${[pal.brand,pal.surface2,pal.text].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${ico('chevron')}</a>
-    <div class="setting-row"><span class="grow"><b id="sizeLabel">Text size</b></span><div class="seg" role="radiogroup" aria-labelledby="sizeLabel">${[['s','Small',13],['m','Medium',15],['l','Large',18]].map(([v,l,px])=>`<button type="button" role="radio" aria-checked="${prefs.size===v}" aria-label="${l}" data-size="${v}" style="font-size:${px}px">A</button>`).join('')}</div></div>
-    ${switchRow('glow','Glow effects')}
-    ${switchRow('motion','Animations')}
-  </div></section>
-  <section class="settings-group" aria-labelledby="setGeneral"><h2 class="section-title" id="setGeneral">General</h2><div class="settings-list">
-    <label class="setting-row"><span class="grow"><b>Default sort</b></span><select data-pref-select="sort" aria-label="Default sort">${SORTS.map(o=>`<option ${prefs.sort===o?'selected':''}>${o}</option>`).join('')}</select></label>
-    ${switchRow('counts','Vote counts on cards')}
-    ${switchRow('enter','Send with Enter')}
-    ${switchRow('times','Message times')}
-  </div></section>
-  <section class="settings-group" aria-labelledby="setCommunity"><h2 class="section-title" id="setCommunity">Community</h2><div class="settings-list">${community}</div></section>
-  <button type="button" class="settings-reset" data-reset-settings>${ico('reset')} Reset settings</button></div>`;
-}
-function themesPage(){
-  const t=currentTheme(),mode=effectiveMode(),pal=palette(t,mode),system=prefs.mode==='system';
-  app.innerHTML=`<div class="detail settings-page"><p><a href="#/settings" class="back-link">← Settings</a></p><h1>Themes</h1>
-  <section class="settings-group" aria-labelledby="modeTitle"><h2 class="section-title" id="modeTitle">Mode</h2>
-    <div class="modes" role="radiogroup" aria-labelledby="modeTitle">${['dark','light'].map(m=>`<button type="button" class="mode-tile" role="radio" aria-checked="${mode===m}" data-mode="${m}" ${system?'disabled':''}><span class="mini-slot">${miniWindow(t,m)}</span><span class="mode-label">${ico(m==='dark'?'moon':'sun')}${m==='dark'?'Dark':'Light'}</span></button>`).join('')}</div>
-    <div class="settings-list"><label class="setting-row"><span class="grow"><b>Match system</b><small>Follow your device's dark or light setting</small></span><input type="checkbox" role="switch" class="switch" data-mode-system ${system?'checked':''}></label></div>
-  </section>
-  <section class="settings-group" aria-labelledby="themeTitle"><h2 class="section-title" id="themeTitle">Theme</h2>
-    <div class="current-theme"><span class="mini-slot lg">${miniWindow(t,mode)}</span>
-      <div class="current-info"><div><b class="current-name">${esc(t.name)}</b><small>${THEMES.length} themes available</small></div>
-        <div class="palette" aria-hidden="true">${[pal.bg,pal.surface2,pal.brand,pal.brand2,pal.text].map(c=>`<i style="background:${c}"></i>`).join('')}</div>
-        <button type="button" class="white" data-open-themes aria-haspopup="dialog">${ico('grid')} Browse themes</button></div></div>
-  </section></div>`;
-}
-// Cube logo: K on the top face, KU on the left, BO on the right. Letters are drawn on a flat
-// 44x100 grid per letter and projected onto each face of an isometric cube (faces are 100x100).
-const LOGO_LETTERS={
-  K:'<path d="M0 0H14V40L29 0H44L27 50L44 100H29L14 60V100H0Z"/>',
-  U:'<path d="M0 0H14V86H30V0H44V100H0Z"/>',
-  B:'<path fill-rule="evenodd" d="M0 0H36L44 8V42L38 50L44 58V92L36 100H0ZM14 14V40H30V14ZM14 60V86H30V60Z"/>',
-  O:'<path fill-rule="evenodd" d="M0 0H44V100H0ZM14 14V86H30V14Z"/>'
-};
-const LOGO_FACES={top:'matrix(.866 -.5 .866 .5 0 50)',left:'matrix(.866 .5 0 1 0 50)',right:'matrix(.866 -.5 0 1 86.6 100)'};
-function face(name,letters,fill){
-  const inner=letters.length===1
-    ?'<path d="M0 0H24V40L64 0H100L52 50L100 100H64L24 60V100H0Z"/>'
-    :`${LOGO_LETTERS[letters[0]]}<g transform="translate(56 0)">${LOGO_LETTERS[letters[1]]}</g>`;
-  return `<g transform="${LOGO_FACES[name]}"><g transform="translate(5 5) scale(.9)" style="fill:${fill}">${inner}</g></g>`;
-}
-function logoMarkup(top,left,right){return face('top','K',top)+face('left','KU',left)+face('right','BO',right)}
-$('kpaths').innerHTML=logoMarkup('var(--text)','var(--text)','var(--text)');
-function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 177.2 204">${logoMarkup(t.text,t.text,t.text)}</svg>`)}
+function settingsPage(){renderSettings()}
+function logoSvg(){return `<svg class="logo" viewBox="${LOGO_VIEWBOX}" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${LOGO_PATH}"/></svg>`}
+document.querySelectorAll('svg.logo').forEach(svg=>{svg.setAttribute('viewBox',LOGO_VIEWBOX);svg.innerHTML=`<path fill="currentColor" fill-rule="evenodd" d="${LOGO_PATH}"/>`});
+function setIcon(t){let l=document.querySelector('link[rel=icon]');if(!l){l=document.createElement('link');l.rel='icon';document.head.appendChild(l)}
+  const [x,y,w,h]=LOGO_VIEWBOX.split(' ').map(Number),size=Math.max(w,h)*1.3,cx=x+w/2,cy=y+h/2;
+  l.href='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${cx-size/2} ${cy-size/2} ${size} ${size}"><rect x="${cx-size/2}" y="${cy-size/2}" width="${size}" height="${size}" rx="${size*.22}" fill="${t.bg}"/><path fill="${t.text}" fill-rule="evenodd" d="${LOGO_PATH}"/></svg>`)}
 document.addEventListener('click', event => {
   const button = event.target.closest('button,a');
   if (!button) return;
@@ -754,32 +669,23 @@ document.addEventListener('click', event => {
   else if (button.hasAttribute('data-project-new')) newProject();
   else if (button.dataset.projectEdit) editProject(Number(button.dataset.projectEdit));
   else if (button.dataset.projectDelete) deleteProject(Number(button.dataset.projectDelete));
-  else if (button.dataset.t) setTheme(button.dataset.t);
-  else if (button.hasAttribute('data-open-themes')) openThemes();
-  else if (button.dataset.mode) setMode(button.dataset.mode);
-  else if (button.dataset.size) { setPref('size', button.dataset.size); markSegment(button.closest('.seg'), 'size', button.dataset.size); }
+  else if (button.dataset.theme) setTheme(button.dataset.theme);
   else if (button.dataset.category) updateFilters({category:button.dataset.category});
   else if (button.dataset.sort) updateFilters({sort:button.dataset.sort});
-  else if (button.hasAttribute('data-reset-settings')) {
-    prefs = {...DEFAULT_PREFS,graphiteDefault:true,blackDefault:true};
-    saveLocal(SETTINGS_KEY,prefs);
-    applyPrefs();
-    settingsPage();
-    showToast('Settings reset');
-  }
 });
-app.addEventListener('input', event => { if (event.target.id === 'q') updateFilters(); });
 app.addEventListener('change', event => {
   if (event.target.dataset.pref) setPref(event.target.dataset.pref,event.target.checked);
   if (event.target.dataset.prefSelect) setPref(event.target.dataset.prefSelect,event.target.value);
-  if (event.target.hasAttribute('data-mode-system')) setMode(event.target.checked ? 'system' : effectiveMode());
 });
 
 document.addEventListener('keydown', event => {
-  if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !$('q')) return;
-  if (event.target.closest('input,textarea,select,[contenteditable="true"]') || document.querySelector('dialog[open]')) return;
+  const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey;
+  const combo = event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey);
+  if (!slash && !combo) return;
+  if (slash && event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (document.querySelector('dialog[open]')) return;
   event.preventDefault();
-  $('q').focus();
+  openSearch();
 });
 
 function initArchive() {
