@@ -27,14 +27,36 @@ $('sideMenu').addEventListener('click', event => {
 function discordBanner() {
   const channels = ['announcements', 'general', 'drops', 'support'];
   const windows = channels.map((name, k) => `<div class="mw"><div class="mh"><i></i><i></i><i></i><b># ${name}</b></div>${[0, 1, 2].map(j =>
-    `<div class="ml"><u></u><div><s class="${j === 0 ? 'h' : j === 2 && k % 2 ? 'g' : ''}" style="width:${j ? 50 + ((k * 3 + j * 7) % 5) * 10 : 40}%"></s><s style="width:${30 + ((k + j) * 13) % 50}%"></s></div></div>`).join('')}</div>`).join('');
+    `<div class="ml"><u></u><div><s class="${j === 0 ? 'h' : ''}" style="width:${j ? 50 + ((k * 3 + j * 7) % 5) * 10 : 40}%"></s><s style="width:${30 + ((k + j) * 13) % 50}%"></s></div></div>`).join('')}</div>`).join('');
   return `<section class="dcb" aria-label="Discord community">
-    <div class="dci"><div class="dtx"><div class="dbr"><span class="dico">${ico('discord')}</span><b>Kubo</b><span>community</span></div>
-      <h2>Join the Kubo<br><em>Discord server</em></h2><p>Drops, updates &amp; support</p></div>
-      <div class="dmk" aria-hidden="true"><div class="dpl">${windows}</div></div></div>
-    <div class="dmid"><small>Community · Discord</small><h3>Join the Kubo Discord server</h3><p>Drops, updates and support from the community.</p></div>
+    <div class="dmk" aria-hidden="true"><div class="dpl">${windows}</div></div>
+    <div class="dc-body">
+      <div class="dc-server"><span class="dc-icon"><img src="/kubo-logo.png" alt="" decoding="async"></span><span class="dc-id"><b data-discord-name>Kubo</b><small>${ico('discord')}Discord server</small></span></div>
+      <h2>Join the Kubo<br>Discord server</h2>
+      <p>Drops, updates &amp; support — be the first to get new releases.</p>
+      <div class="dc-stats" data-discord-stats hidden><span><i class="dc-dot on"></i><b data-discord-online></b> online</span><span><i class="dc-dot"></i><b data-discord-members></b> members</span></div>
+    </div>
     <a class="dcta" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')}<span>Join Kubo Discord</span>${ico('link')}</a>
   </section>`;
+}
+let discordInfo = null;
+async function loadDiscordInfo() {
+  try {
+    if (!discordInfo) {
+      const response = await fetch('/api/discord');
+      if (!response.ok) return;
+      discordInfo = await response.json();
+    }
+    const banner = document.querySelector('.dcb');
+    if (!banner) return;
+    const { name, members, online } = discordInfo;
+    if (name) banner.querySelector('[data-discord-name]').textContent = name;
+    if (members != null) {
+      banner.querySelector('[data-discord-members]').textContent = fmt(members);
+      banner.querySelector('[data-discord-online]').textContent = online != null ? fmt(online) : '–';
+      banner.querySelector('[data-discord-stats]').hidden = false;
+    }
+  } catch {}
 }
 
 // ---- dropdowns and whole-card links ----
