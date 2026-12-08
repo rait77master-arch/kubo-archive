@@ -182,5 +182,12 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await alice.getByRole('button',{name:'Delete comment',exact:true}).click();
     await alice.getByText('No comments yet.',{exact:true}).waitFor();
   });
+  await t.test('verify page: verified members see the done state and a Discord link', async () => {
+    await alice.goto(origin + '/#/verify');
+    await alice.getByRole('heading',{ name:'Verify your account' }).waitFor();
+    await alice.getByText('You are verified!',{ exact:true }).waitFor();
+    assert.equal(await alice.getByRole('link',{ name:'Open Discord' }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
+    await alice.screenshot({ path:process.env.KUBO_SHOT || '/tmp/verify-page.png' });
+  });
   assert.deepEqual(errors,[]);
 });

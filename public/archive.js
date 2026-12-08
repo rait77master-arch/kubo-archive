@@ -71,7 +71,7 @@ async function login(returnTarget) {
   if (redirectingToLogin) return;
   await sessionReady;
   if (redirectingToLogin) return;
-  if (user) {
+  if (user && canUse()) {  // signed in but not verified: sign in again to grant "join servers"
     returnTarget?.focus({preventScroll:true});
     return;
   }
@@ -534,6 +534,7 @@ function route() {
   else if (page === 'credits') showCredits();
   else if (page === 'moderation') showModeration();
   else if (page === 'roles') showRoles();
+  else if (page === 'verify') showVerify();
   else if (page === 'settings') settingsPage();
   else if (page === 'themes') { location.replace('#/settings'); return; }
   else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;
