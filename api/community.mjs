@@ -297,6 +297,9 @@ function writeQuery(action, body) {
   }
 }
 
+// Chat, comments, votes (and downloads, above) need a verified member.
+const verifiedActions = new Set(['message_create', 'comment_create', 'vote']);
+
 const limits = {
   message_create: [12, 'chat'], comment_create: [10, 'comments'],
   vote: [48, 'votes'], report: [5, 'reports'], read_notifications: [60, 'notifications'],
@@ -315,6 +318,7 @@ export default {
         const profile = action === 'chat' ? null : (await resolveProfile(request)).profile;
         // Downloads are for signed-in Discord accounts only.
         if (action === 'download' && !profile) throw new HttpError(401, 'Log in with Discord to download.');
+        if (action === 'download' && !profile.verified) throw new HttpError(403, 'Verify your Discord account to download.');
         const [name, args] = getQuery(action, url.searchParams, profile?.id ?? null);
         if (action === 'users' && !await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'users', maximum: 40, seconds: 60 })) {
           throw new HttpError(429, 'Too many searches. Please wait a minute.');
@@ -352,6 +356,9 @@ export default {
         const args = writeQuery(action, await parseBody(request));
         const { profile } = await resolveProfile(request);
         if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
+        if (verifiedActions.has(action) && !profile.verified) {
+          throw new HttpError(403, 'Verify your Discord account to ' + (action === 'vote' ? 'like or dislike.' : action === 'message_create' ? 'chat.' : 'comment.'));
+        }
         const [maximum, bucket_key] = limits[action] ?? [25, 'actions'];
         if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key, maximum, seconds: 60 })) {
           throw new HttpError(429, 'Too many actions. Please wait a minute.');

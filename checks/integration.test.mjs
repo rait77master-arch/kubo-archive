@@ -38,7 +38,8 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     bob=await app.signIn('bob');
     cara=await app.signIn('cara');
     dan=await app.signIn('dan');
-    assert.equal(alice.authorize.searchParams.get('scope'),'identify');
+    assert.equal(alice.authorize.searchParams.get('scope'),'identify guilds.join');
+    assert.equal(alice.profile.verified,true);
     assert.equal(alice.authorize.searchParams.get('code_challenge_method'),'S256');
     assert.match(alice.first.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Lax/);
     assert.equal(alice.callback.headers.get('location'),'/#/chat');
@@ -53,6 +54,14 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal(updated.profile.id,alice.profile.id);
     assert.equal(updated.profile.createdAt,alice.profile.createdAt);
     assert.equal(updated.profile.name,'Alice Updated');
+    // Without restore access a member can read but not chat, comment, vote or download; signing in again verifies.
+    await app.db.query('delete from public.kubo_restore_members where discord_id=$1',[discordAccounts.bob.id]);
+    const unverified = await auth.fetch(new Request(app.origin+'/api/auth?action=session',{ headers:{ cookie:bob.cookie } }));
+    assert.equal((await unverified.json()).profile.verified,false);
+    const refused = await reply(app.write('message_create',{ text:'hi', requestId:randomUUID() },bob),403);
+    assert.match(refused.error,/Verify your Discord account/);
+    bob=await app.signIn('bob');
+    assert.equal(bob.profile.verified,true);
     const expiredCookie = await app.directSession(alice.profile.id,true);
     const session = await auth.fetch(new Request(app.origin+'/api/auth?action=session',{ headers:{ cookie:expiredCookie } }));
     assert.equal((await session.json()).profile,null);

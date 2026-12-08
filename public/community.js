@@ -315,7 +315,12 @@ function itemPage(node, rows, markup, label, loadMore, append = false) {
 
 function requireLogin(what) {
   toggleMenu(false);
-  $('modalBody').innerHTML = `<div class="login-gate"><span class="login-gate-icon">${ico('discord')}</span>
+  // Signed in but not verified yet: logging in again asks Discord for the "join servers" access.
+  $('modalBody').innerHTML = accountProfile
+    ? `<div class="login-gate"><span class="login-gate-icon">${ico('discord')}</span>
+    <h2>Verify your account</h2><p>Verify your Discord account to ${esc(what)}. You will join the Kubo Archive server, and if it is ever deleted you will be added to the new one automatically.</p>
+    <button type="button" class="discord-login" data-login>${ico('discord')} Verify with Discord</button></div>`
+    : `<div class="login-gate"><span class="login-gate-icon">${ico('discord')}</span>
     <h2>Log in with Discord</h2><p>Log in with your Discord account to ${esc(what)}.</p>
     <button type="button" class="discord-login" data-login>${ico('discord')} Log in with Discord</button></div>`;
   if (!modal.open) modal.showModal();

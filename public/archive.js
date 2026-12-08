@@ -1,6 +1,6 @@
 const LOGO_VIEWBOX='223 187 577 655';
 const LOGO_PATH='M496.8 838.9L497.0 839.0L497.0 683.2L497.0 527.4L478.8 517.0L460.6 506.5L459.8 506.2L459.0 505.8L458.8 639.4L458.5 773.0L437.2 760.9L416.0 748.8L416.0 614.6L415.9 480.5L397.2 469.8L378.5 459.1L378.2 614.3L378.0 769.4L379.0 770.4L380.0 771.4L438.3 805.2L496.5 838.9L496.8 838.9ZM530.2 837.2L533.5 835.2L578.0 809.5L622.5 783.9L623.7 782.7L624.9 781.5L635.4 763.2L646.0 744.9L646.0 692.7L646.0 640.5L638.0 632.5L630.0 624.5L630.0 623.7L630.0 622.8L638.0 605.8L646.0 588.9L646.0 536.5L646.0 484.2L635.3 478.0L624.7 471.9L623.5 472.2L622.3 472.5L574.7 500.0L527.0 527.5L527.0 683.3L527.0 839.2L530.2 837.2ZM565.8 772.7L565.0 773.1L565.0 732.7L565.0 692.2L585.8 680.5L606.5 668.7L607.2 668.3L608.0 667.9L608.0 708.3L608.0 748.8L587.2 760.5L566.5 772.3L565.8 772.7ZM345.2 751.0L345.8 751.0L323.0 660.3L300.2 569.6L323.1 505.1L346.0 440.6L345.7 440.4L345.5 440.2L325.5 428.6L305.6 417.0L285.5 467.2L265.5 517.3L265.2 455.4L265.0 393.5L251.8 386.0L238.6 378.5L232.8 375.2L227.0 371.9L227.2 527.6L227.5 683.3L246.2 694.1L265.0 704.9L265.2 643.3L265.5 581.6L285.5 655.0L305.5 728.4L325.0 739.7L344.5 751.0L345.2 751.0ZM678.6 751.0L679.2 751.0L728.9 722.4L778.5 693.7L787.8 688.3L797.0 682.9L797.0 527.4L797.0 371.8L790.2 375.6L783.5 379.4L757.5 394.5L731.5 409.6L704.8 425.0L678.0 440.5L678.0 595.7L678.0 751.0L678.6 751.0ZM721.2 683.1L716.0 686.2L716.2 574.0L716.5 461.8L737.0 449.9L757.5 438.0L758.2 438.0L759.0 438.0L759.0 549.8L759.0 661.5L742.7 670.8L726.5 680.0L721.2 683.1ZM570.2 627.1L565.0 630.2L565.2 589.5L565.5 548.8L585.5 537.3L605.5 525.8L606.8 525.3L608.0 524.8L608.0 565.1L608.0 605.5L591.7 614.8L575.5 624.0L570.2 627.1ZM511.7 501.0L512.8 501.0L544.4 482.8L576.1 464.7L574.8 463.5L573.5 462.3L537.0 441.2L500.5 420.2L485.1 411.4L469.6 402.5L577.6 402.0L685.5 401.5L733.2 374.0L780.8 346.5L780.6 346.3L780.3 346.0L649.4 344.4L518.5 342.8L517.9 342.1L517.3 341.5L514.6 266.6L512.0 191.7L511.6 191.3L511.2 190.8L463.1 218.5L415.0 246.2L415.0 308.2L415.0 370.2L413.5 369.6L411.9 369.0L359.9 339.0L307.8 308.9L306.6 309.2L305.3 309.5L274.2 327.5L243.0 345.5L243.0 346.0L243.0 346.5L248.8 349.7L254.5 352.9L382.5 426.9L510.5 500.9L511.7 501.0Z';
-const $=id=>document.getElementById(id),app=$('app'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let cats={};let categoryList=[];const cat=slug=>cats[slug]||['Other','#8a8f9e'];let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const fmt=n=>n.toLocaleString('en-US');
+const $=id=>document.getElementById(id),app=$('app'),modal=$('modal'),profileDialog=$('profileDialog');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let cats={};let categoryList=[];const cat=slug=>cats[slug]||['Other','#8a8f9e'];let entries=[];let catalogRequest=null;let catalogLoaded=false;let user = '', accountProfile = null, csrfToken = null;const canUse=()=>!!accountProfile?.verified;const fmt=n=>n.toLocaleString('en-US');
 const discordInvite = 'https://discord.gg/xbPFykgEX4';
 
 function nav() {
@@ -291,14 +291,14 @@ async function detail(id, focus){
     :`<div class="sl sl-empty" style="--accent:${cat(e.c)[1]}">${placeholder(e)}</div>`;
   const gallery=`<div class="project-gallery car${photos.length===1?' single':''}" id="car" role="group" aria-label="Photos">${slides}</div>${photos.length>1?`<div class="dots" id="carDots">${photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`;
   const files=e.links.length;
-  const downloadButton=!files?'':accountProfile?`<button type="button" class="pdl download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
-    :`<button type="button" class="pdl download-open download-locked" data-login-required="download files">${ico('discord')}<span>Log in to download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
+  const downloadButton=!files?'':canUse()?`<button type="button" class="pdl download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
+    :`<button type="button" class="pdl download-open download-locked" data-login-required="download files">${ico('discord')}<span>${accountProfile?'Verify to download':'Log in to download'}</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
   const tags=[e.version&&`<span class="ptag ptag-version">${ico('tag')}${esc(e.version)}</span>`,e.license&&`<span class="ptag">${esc(e.license)}</span>`].filter(Boolean).join('');
   const when=daysAgo(e.date)==='today'?'today':daysAgo(e.date)+' ago';
   const fileList=!files?'':`<section class="psec pfiles" aria-labelledby="filesTitle"><h2 class="psec-title" id="filesTitle">Files <span class="psec-count">${files}</span></h2>
     <div class="pfile-list">${e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
-      const get=accountProfile?`<button type="button" class="pfile-get" data-download="${id}" data-link="${i}" aria-label="Get ${esc(link.label)}">${ico('download')}</button>`
-        :`<button type="button" class="pfile-get" data-login-required="download files" aria-label="Log in to get ${esc(link.label)}">${ico('lock')}</button>`;
+      const get=canUse()?`<button type="button" class="pfile-get" data-download="${id}" data-link="${i}" aria-label="Get ${esc(link.label)}">${ico('download')}</button>`
+        :`<button type="button" class="pfile-get" data-login-required="download files" aria-label="${accountProfile?'Verify':'Log in'} to get ${esc(link.label)}">${ico('lock')}</button>`;
       return `<div class="pfile"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span>${get}</div>`}).join('')}</div></section>`;
   const description=e.text?.trim()&&e.text.trim()!==e.desc?.trim()?`<section class="psec pdesc" aria-labelledby="descTitle"><h2 class="psec-title" id="descTitle">Description</h2><p class="content-text">${esc(e.text)}</p></section>`:'';
   app.innerHTML=`<div class="detail pj"><p class="back-row"><a href="#/" class="back" data-back-archive>${ico('chevronLeft')}<span>Back to archive</span></a></p>
@@ -331,7 +331,7 @@ function storedFile(url){try{return /\/storage\/v1\/object\/public\/project-file
 function storedName(url){try{const u=new URL(url);return u.searchParams.get('download')||decodeURIComponent(u.pathname.split('/').pop())}catch{return ''}}
 function openDownloads(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
-  if(!accountProfile)return requireLogin('download files');
+  if(!canUse())return requireLogin('download files');
   $('downloadTitle').textContent=`Download ${e.title}`;
   $('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
   $('downloadFiles').innerHTML=e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
@@ -340,7 +340,7 @@ function openDownloads(id){
 }
 async function download(id,link=0){
   const e=entries.find(e=>e.id===id);if(!e)return;
-  if(!accountProfile){$('downloadDialog').close();return requireLogin('download files')}
+  if(!canUse()){$('downloadDialog').close();return requireLogin('download files')}
   const tab=window.open('','_blank');
   try{
     const {url}=await apiGet('download',{id,link});
@@ -348,7 +348,7 @@ async function download(id,link=0){
     const count=app.querySelector('[data-download-count]');if(count)count.textContent=fmt(e.downloads);
     if($('downloadDialog').open)$('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
-  }catch(error){tab?.close();if(error.status===401){$('downloadDialog').close();if(accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
+  }catch(error){tab?.close();if(error.status===401||error.status===403&&/verify/i.test(error.message)){$('downloadDialog').close();if(error.status===401&&accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
 const MAX_PHOTOS=8,MAX_FILES=10,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
 function photoTile(url){return `<div class="pf-photo" data-image-row><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}

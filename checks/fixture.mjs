@@ -18,7 +18,8 @@ export const migration = await readFile(new URL('supabase/kubo-archive.sql', roo
   await readFile(new URL('supabase/005-roles.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/006-redesign.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/007-pages.sql', root), 'utf8') + '\n' +
-  await readFile(new URL('supabase/008-restore.sql', root), 'utf8');
+  await readFile(new URL('supabase/008-restore.sql', root), 'utf8') + '\n' +
+  await readFile(new URL('supabase/009-verified.sql', root), 'utf8');
 
 export const discordAccounts = {
   alice: { id:'100000000000000001', username:'alice', global_name:'Alice',
@@ -75,7 +76,8 @@ export async function setup() {
       if (!authorizations[name] || actualChallenge !== authorizations[name] ||
           form.get('redirect_uri') !== process.env.DISCORD_REDIRECT_URI ||
           form.get('client_secret') !== process.env.DISCORD_CLIENT_SECRET) return Response.json({}, { status:400 });
-      return Response.json({ access_token:'discord-fixture:' + name });
+      return Response.json({ access_token:'discord-fixture:' + name, refresh_token:'refresh-fixture:' + name,
+        expires_in:604800, scope: name.startsWith('unverified') ? 'identify' : 'identify guilds.join' });
     }
     if (target.hostname === 'discord.com' && target.pathname.endsWith('/users/@me')) {
       const name = options.headers.Authorization.split(':').at(-1);
