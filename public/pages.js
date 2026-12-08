@@ -12,7 +12,7 @@ function renderSideMenu() {
   $('sideAccount').innerHTML = p
     ? `<button type="button" class="sm-account" data-profile-id="${esc(p.id)}">${avatarMarkup(p)}<span><b>${esc(p.name)}</b>${roleBadge(p)}</span></button>`
     : `<button type="button" class="sm-account" data-login><span class="sm-guest">${ico('user')}</span><span><b>Guest</b><small>Log in with Discord</small></span></button>`;
-  $('sideNav').innerHTML = `<h4>Menu</h4>${sideLink('#/', 'home', 'Home', 'home')}${sideLink('#/chat', 'chat', 'Chat', 'chat')}${sideLink('#/settings', 'settings', 'Settings', 'settings')}
+  $('sideNav').innerHTML = `<h4>Menu</h4>${sideLink('#/', 'home', 'Home', 'home')}${sideLink('#/settings', 'settings', 'Settings', 'settings')}
     <h4>Community</h4>${sideLink('#/rules', 'rules', 'Rules', 'rules')}${sideLink('#/users', 'users', 'Users', 'users')}${sideLink('#/requests', 'request', 'Requests', 'requests')}${sideLink('#/credits', 'star', 'Credits', 'credits')}`;
   $('smDiscordIcon').innerHTML = ico('discord');
   setActiveTab(currentPage());

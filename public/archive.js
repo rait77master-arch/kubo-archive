@@ -13,8 +13,7 @@ function nav() {
 }
 
 function setActiveTab(page) {
-  const tab = page === 'chat' ? 'chat'
-    : ['settings','themes','moderation','roles','accounts'].includes(page) ? 'settings'
+  const tab = ['settings','themes','moderation','roles','accounts'].includes(page) ? 'settings'
     : ['rules','users','requests','credits'].includes(page) ? page : (page === 'entry' || !page || cats[page] || page === 'all') ? 'home' : '';
   document.querySelectorAll('[data-nav]').forEach(link => {
     const on = link.dataset.nav === tab;
@@ -114,7 +113,7 @@ async function logout() {
     toggleMenu(false);
     applyProfile(null);
     $('loginButton').focus({preventScroll:true});
-    if (['moderation','users','roles','entry','chat'].includes(currentPage())) route();
+    if (['moderation','users','roles','entry'].includes(currentPage())) route();
   } catch {
     status.textContent = 'Could not log out. Please try again.';
     status.hidden = false;
@@ -527,8 +526,7 @@ function route() {
   for (const id of ['downloadDialog','sideMenu','searchDialog','lightbox']) $(id).close();
   const restoreScroll = previousWasEntry && returnToListing?.hash === (location.hash || '#/');
   if (page === 'entry') detail(+id, +focus || null);
-  else if (page === 'chat') chat(+id || null);
-  else if (['community','post','organizations'].includes(page)) { location.replace('#/'); return; }
+  else if (['chat','community','post','organizations'].includes(page)) { location.replace('#/'); return; }  // removed sections
   else if (page === 'users') showMembers();
   else if (page === 'accounts') showUsers();
   else if (page === 'requests') showRequests();

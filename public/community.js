@@ -434,7 +434,7 @@ function notificationMarkup(note) {
   let label, href;
   if (kind === 'message_reply') {
     label = 'replied to your message';
-    href = '#/chat/' + data.messageId;
+    href = '#/';  // the chat was removed
   } else if (kind === 'comment_reply') {
     label = 'replied to your comment';
     href = '#/entry/' + data.postId + '/' + data.commentId;

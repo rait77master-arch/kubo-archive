@@ -101,23 +101,6 @@ function commentSection() {
   </section>`;
 }
 
-function chat(anchor) {
-  app.innerHTML = `<section class="panel chat-panel" aria-labelledby="chatTitle">
-    <div class="row between chat-heading">
-      <h1 id="chatTitle">Community chat</h1>
-      <span id="connectionStatus" class="connection-status" role="status">Connecting…</span>
-    </div>
-    <div class="discussion-list chat-feed" id="messages" role="log" aria-label="Chat messages" tabindex="0">
-      <div class="chat-history"><button type="button" class="compact-button" data-discussion-action="more" hidden>Older messages</button></div>
-      <div id="messageItems"></div>
-    </div>
-    <div id="chatJump" hidden><a href="#/chat" class="compact-button">Latest messages ↓</a></div>
-    ${discussionComposer('chat')}
-  </section>`;
-  fitChatViewport();
-  mountDiscussion('chat', null, anchor);
-}
-
 function mountComments(postId, focus) {
   mountDiscussion('comments', postId, focus);
 }

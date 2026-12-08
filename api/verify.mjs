@@ -1,22 +1,15 @@
-// /api/verify — member verification and restore (RestoreCord-style).
-//   GET  ?action=start        → Discord OAuth with scopes identify + guilds.join
-//   GET  /api/verify/callback → saves the member's encrypted tokens, adds them to the Kubo server
-//                               and gives the verified role
-//   POST (from the Kubo bot)  → stats | forget | pull: add saved members to a server the bot is in
+// /api/verify — member restore (RestoreCord-style) for the Kubo bot.
+//   GET                      → starts the normal site sign-in, which verifies the member
+//   POST (from the Kubo bot) → stats | forget | pull: add saved members to a server the bot is in
 // The bot authenticates with its own bot token, which must equal DISCORD_BOT_TOKEN here, so the
 // bot and this site share one Discord application. Tokens are encrypted with a key derived from
 // SESSION_SECRET (rotating SESSION_SECRET makes saved tokens unreadable).
-import { createHash, randomBytes } from 'node:crypto';
 import { rpc } from '../server/database.mjs';
-import { appOrigin, signingKey, cookie, safeEqual, json, redirect } from '../server/http.mjs';
-import { SNOWFLAKE, restoreSettings, verifyMember, open, discord, tokenRecord, sealRecord, addToGuild } from '../server/restore.mjs';
-import { signedCookie, readSignedCookie } from './auth.mjs';
+import { appOrigin, signingKey, safeEqual, json, redirect } from '../server/http.mjs';
+import { SNOWFLAKE, restoreSettings, open, discord, tokenRecord, sealRecord, addToGuild } from '../server/restore.mjs';
 
 export { seal, open } from '../server/restore.mjs';
 
-const DISCORD = 'https://discord.com';
-const COOKIE = '__Host-kubo-verify';
-const COOKIE_AGE = 600;
 const PAGE_MAX = 10;
 
 function configuration() {
@@ -25,52 +18,7 @@ function configuration() {
   const key = signingKey();
   if (!origin || !key || !DISCORD_CLIENT_SECRET || !SNOWFLAKE.test(DISCORD_CLIENT_ID || '')) return null;
   return { origin, key, clientId: DISCORD_CLIENT_ID, clientSecret: DISCORD_CLIENT_SECRET,
-    redirectUri: origin + '/api/verify/callback', ...restoreSettings(key) };
-}
-
-// ---------- verification flow ----------
-function page(result) {
-  return '/verify/?result=' + result;
-}
-
-function start(config) {
-  const state = randomBytes(32).toString('base64url');
-  const verifier = randomBytes(32).toString('base64url');
-  const authorize = new URL('/oauth2/authorize', DISCORD);
-  authorize.search = new URLSearchParams({
-    client_id: config.clientId,
-    response_type: 'code',
-    redirect_uri: config.redirectUri,
-    scope: 'identify guilds.join',
-    state,
-    prompt: 'consent',
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-    code_challenge_method: 'S256'
-  });
-  return redirect(authorize.href, [signedCookie(COOKIE, { state, verifier }, COOKIE_AGE, config.key)]);
-}
-
-async function callback(request, url, config) {
-  const original = readSignedCookie(request, COOKIE, config.key);
-  const clear = cookie(COOKIE, '', 0);
-  if (!original || !safeEqual(original.state, url.searchParams.get('state') || '')) return redirect(page('invalid'), [clear]);
-  if (url.searchParams.has('error')) return redirect(page('cancelled'), [clear]);
-  const code = url.searchParams.get('code');
-  if (!code || code.length > 1024) return redirect(page('invalid'), [clear]);
-  try {
-    const exchange = await discord('/oauth2/token', { method: 'POST', form: {
-      grant_type: 'authorization_code', client_id: config.clientId, client_secret: config.clientSecret,
-      code, redirect_uri: config.redirectUri, code_verifier: original.verifier } });
-    const token = exchange.data;
-    if (exchange.status !== 200 || !token?.access_token) throw new Error('exchange');
-    const me = await discord('/users/@me', { token: 'Bearer ' + token.access_token });
-    if (me.status !== 200 || !SNOWFLAKE.test(me.data?.id || '')) throw new Error('profile');
-    const result = await verifyMember(token, me.data, config);
-    return redirect(page(result), [clear]);
-  } catch (error) {
-    console.error('Verify failed', error.message);
-    return redirect(page(error.status === 503 ? 'database' : 'failed'), [clear]);
-  }
+    ...restoreSettings(key) };
 }
 
 // ---------- bot API ----------
@@ -159,9 +107,7 @@ export default {
       return botApi(request, config);
     }
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
-    if (!config) return redirect(page('setup'));
-    if (url.origin !== config.origin) return redirect(config.origin + '/api/verify?action=start');
-    if (url.searchParams.get('action') === 'start') return start(config);
-    return callback(request, url, config);
+    // Members verify by signing in to the site (/api/auth asks for guilds.join).
+    return redirect('/api/auth?action=login&returnTo=' + encodeURIComponent('#/'));
   }
 };
