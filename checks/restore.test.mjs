@@ -46,11 +46,7 @@ test('restore: bot API refuses callers without the bot token', async () => {
     method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: '{"action":"stats"}' }));
   assert.equal((await call('Bot wrong')).status, 401);
   assert.equal((await call('')).status, 401);
-  const start = await verify.fetch(new Request('https://www.kuboarchive.xyz/api/verify?action=start'));
+  const start = await verify.fetch(new Request('https://www.kuboarchive.xyz/api/verify'));
   assert.equal(start.status, 303);
-  const location = new URL(start.headers.get('location'));
-  assert.equal(location.searchParams.get('scope'), 'identify guilds.join');
-  assert.equal(location.searchParams.get('redirect_uri'), 'https://www.kuboarchive.xyz/api/verify/callback');
-  const forged = await verify.fetch(new Request('https://www.kuboarchive.xyz/api/verify/callback?state=x&code=y'));
-  assert.equal(forged.headers.get('location'), '/verify/?result=invalid');
+  assert.equal(start.headers.get('location'), '/api/auth?action=login&returnTo=%23%2F');
 });

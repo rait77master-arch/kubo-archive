@@ -66,8 +66,8 @@ function discussionComposer(kind) {
     <span id="replyHelp" class="sr-only">Swipe right on an item or use its reply button.</span>
   </form>
   <div id="guestGate" class="guest-gate" hidden>
-    <span class="guest-gate-text">${ico('discord')}<span>${isChat ? 'Log in with Discord to chat' : 'Log in with Discord to comment and vote'}</span></span>
-    <button type="button" class="discord-login" data-login>Log in</button>
+    <span class="guest-gate-text">${ico('discord')}<span id="guestGateText">${isChat ? 'Log in with Discord to chat' : 'Log in with Discord to comment and vote'}</span></span>
+    <button type="button" class="discord-login" id="guestGateButton" data-login>Log in</button>
   </div>`;
 }
 
@@ -76,9 +76,14 @@ function syncGuestGate() {
   const form = $('discussionForm');
   const gate = $('guestGate');
   if (!form || !gate || !sessionKnown) return;
-  const guest = !accountProfile;
+  const guest = !canUse();
   form.hidden = guest;
   gate.hidden = !guest;
+  if (guest && accountProfile) {  // signed in, not verified
+    const text = $('guestGateText');
+    text.textContent = /chat/.test(text.textContent) ? 'Verify your Discord account to chat' : 'Verify your Discord account to comment and vote';
+    $('guestGateButton').textContent = 'Verify';
+  }
 }
 
 function commentSection() {
@@ -94,23 +99,6 @@ function commentSection() {
     <button type="button" class="discussion-more compact-button" data-discussion-action="more" hidden>More comments</button>
     ${discussionComposer('comments')}
   </section>`;
-}
-
-function chat(anchor) {
-  app.innerHTML = `<section class="panel chat-panel" aria-labelledby="chatTitle">
-    <div class="row between chat-heading">
-      <h1 id="chatTitle">Community chat</h1>
-      <span id="connectionStatus" class="connection-status" role="status">Connecting…</span>
-    </div>
-    <div class="discussion-list chat-feed" id="messages" role="log" aria-label="Chat messages" tabindex="0">
-      <div class="chat-history"><button type="button" class="compact-button" data-discussion-action="more" hidden>Older messages</button></div>
-      <div id="messageItems"></div>
-    </div>
-    <div id="chatJump" hidden><a href="#/chat" class="compact-button">Latest messages ↓</a></div>
-    ${discussionComposer('chat')}
-  </section>`;
-  fitChatViewport();
-  mountDiscussion('chat', null, anchor);
 }
 
 function mountComments(postId, focus) {
@@ -411,7 +399,7 @@ function fitChatViewport() {
 window.visualViewport?.addEventListener('resize', fitChatViewport);
 
 async function changeVote(button) {
-  if (!accountProfile) return requireLogin(button.dataset.vote === 'message' ? 'react to messages' : 'like or dislike');
+  if (!canUse()) return requireLogin(button.dataset.vote === 'message' ? 'react to messages' : 'like or dislike');
   const { vote: kind, index, direction } = button.dataset;
   const itemId = Number(index);
   const state = discussions;
@@ -452,7 +440,7 @@ app.addEventListener('submit', async event => {
   if (!state || !text || form.dataset.sending) return;
   await sessionReady;
   if (state !== discussions || form.dataset.sending) return;
-  if (!accountProfile) {
+  if (!canUse()) {
     syncGuestGate();
     requireLogin(state.kind === 'chat' ? 'chat' : 'comment');
     return;
@@ -500,7 +488,7 @@ app.addEventListener('click', event => {
   else if (action === 'more') loadDiscussion(state, 'more');
   else if (action === 'cancel') setDiscussionReply(null);
   else if (item && !item.deleted) {
-    if (!accountProfile) requireLogin(kind === 'message' ? 'reply in the chat' : 'reply to comments');
+    if (!accountProfile || (action === 'reply' && !canUse())) requireLogin(kind === 'message' ? 'reply in the chat' : 'reply to comments');
     else if (action === 'reply') setDiscussionReply(item);
     else openContentAction(action, kind, item, () => {
       if (state !== discussions) return;

@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { rpc, resolveProfile } from '../server/database.mjs';
+import { restoreSettings, verifyMember } from '../server/restore.mjs';
 import { appOrigin, signingKey, cookie, getCookie, safeEqual, json, redirect,
   newSession, clearSession, sessionToken, requireCsrf, errorResponse } from '../server/http.mjs';
 
@@ -23,7 +24,7 @@ function signature(name, data, key) {
   return createHmac('sha256', key).update(name + '.' + data).digest('base64url');
 }
 
-export function signedCookie(name, data, age, key) {
+function signedCookie(name, data, age, key) {
   const payload = Buffer.from(JSON.stringify({
     ...data,
     expires: Math.floor(Date.now() / 1000) + age
@@ -31,7 +32,7 @@ export function signedCookie(name, data, age, key) {
   return cookie(name, payload + '.' + signature(name, payload, key), age);
 }
 
-export function readSignedCookie(request, name, key) {
+function readSignedCookie(request, name, key) {
   const value = getCookie(request, name);
   const parts = /^([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/.exec(value);
   if (!parts) return null;
@@ -62,7 +63,8 @@ function startLogin(url, config) {
     client_id: config.clientId,
     response_type: 'code',
     redirect_uri: config.redirectUri,
-    scope: 'identify',
+    // guilds.join: signing in also verifies the member (joins the Kubo server, saved for /restore).
+    scope: 'identify guilds.join',
     state,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256'
@@ -108,13 +110,13 @@ async function getDiscordProfile(code, verifier, config) {
   const account = await profileResponse.json();
   if (typeof account.id !== 'string' || !/^\d{17,22}$/.test(account.id) ||
       typeof account.username !== 'string' || !account.username.trim()) throw new Error('Incomplete Discord profile.');
-  return {
+  return { token, account: {
     id: account.id,
     username: Array.from(account.username.trim()).slice(0, 80).join(''),
     globalName: typeof account.global_name === 'string'
       ? Array.from(account.global_name.trim()).slice(0, 80).join('') || null : null,
     avatarUrl: discordAvatar(account.id, account.avatar, account.discriminator)
-  };
+  } };
 }
 
 async function finishLogin(request, url, config) {
@@ -129,9 +131,14 @@ async function finishLogin(request, url, config) {
   if (!code || code.length > 1024) return redirect(archivePage(original.route, 'invalid'), [clearOAuth]);
 
   try {
-    const account = await getDiscordProfile(code, original.verifier, config);
+    const { token, account } = await getDiscordProfile(code, original.verifier, config);
     const session = newSession(config.signingKey);
     await rpc('kubo_signin', { account, token: session.hash, expires: session.expires });
+    try {  // verification never blocks signing in
+      await verifyMember(token, account, restoreSettings(config.signingKey));
+    } catch (error) {
+      console.error('Sign-in verification failed', error.message);
+    }
     return redirect(archivePage(original.route), [clearOAuth, session.cookie]);
   } catch (error) {
     return redirect(archivePage(original.route, error.status === 503 ? 'database' : 'failed'), [clearOAuth]);

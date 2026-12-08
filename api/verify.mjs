@@ -1,152 +1,29 @@
-// /api/verify — member verification and restore (RestoreCord-style).
-//   GET  ?action=start        → Discord OAuth with scopes identify + guilds.join
-//   GET  /api/verify/callback → saves the member's encrypted tokens, adds them to the Kubo server
-//                               and gives the verified role
-//   POST (from the Kubo bot)  → stats | forget | pull: add saved members to a server the bot is in
+// /api/verify — member restore (RestoreCord-style) for the Kubo bot.
+//   GET                      → starts the normal site sign-in, which verifies the member
+//   POST (from the Kubo bot) → stats | forget | pull: add saved members to a server the bot is in
 // The bot authenticates with its own bot token, which must equal DISCORD_BOT_TOKEN here, so the
 // bot and this site share one Discord application. Tokens are encrypted with a key derived from
 // SESSION_SECRET (rotating SESSION_SECRET makes saved tokens unreadable).
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { rpc } from '../server/database.mjs';
-import { appOrigin, signingKey, cookie, safeEqual, json, redirect } from '../server/http.mjs';
-import { signedCookie, readSignedCookie } from './auth.mjs';
+import { appOrigin, signingKey, safeEqual, json, redirect } from '../server/http.mjs';
+import { SNOWFLAKE, restoreSettings, open, discord, tokenRecord, sealRecord, addToGuild } from '../server/restore.mjs';
 
-const DISCORD = 'https://discord.com';
-const API = DISCORD + '/api/v10';
-const COOKIE = '__Host-kubo-verify';
-const COOKIE_AGE = 600;
-const SNOWFLAKE = /^\d{17,22}$/;
+export { seal, open } from '../server/restore.mjs';
+
 const PAGE_MAX = 10;
 
 function configuration() {
-  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, VERIFY_ROLE_ID } = process.env;
-  // The Kubo server: VERIFY_GUILD_ID, or else the first ID in DISCORD_GUILD_IDS.
-  const VERIFY_GUILD_ID = process.env.VERIFY_GUILD_ID || (process.env.DISCORD_GUILD_IDS || '').split(/[\s,]+/).find(Boolean);
+  const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
   const origin = appOrigin();
   const key = signingKey();
   if (!origin || !key || !DISCORD_CLIENT_SECRET || !SNOWFLAKE.test(DISCORD_CLIENT_ID || '')) return null;
-  return {
-    origin, key, clientId: DISCORD_CLIENT_ID, clientSecret: DISCORD_CLIENT_SECRET,
-    redirectUri: origin + '/api/verify/callback',
-    botToken: DISCORD_BOT_TOKEN || null,
-    guildId: SNOWFLAKE.test(VERIFY_GUILD_ID || '') ? VERIFY_GUILD_ID : null,
-    roleId: SNOWFLAKE.test(VERIFY_ROLE_ID || '') ? VERIFY_ROLE_ID : null,
-    secret: createHmac('sha256', key).update('kubo-restore-v1').digest()
-  };
-}
-
-// ---------- token encryption (AES-256-GCM) ----------
-export function seal(text, secret) {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', secret, iv);
-  const data = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-  return ['v1', iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), data.toString('base64url')].join('.');
-}
-
-export function open(sealed, secret) {
-  const [version, iv, tag, data] = String(sealed).split('.');
-  if (version !== 'v1') throw new Error('Unknown token format.');
-  const decipher = createDecipheriv('aes-256-gcm', secret, Buffer.from(iv, 'base64url'));
-  decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-  return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
-}
-
-// ---------- Discord calls ----------
-async function discord(path, { method = 'GET', token, body, form } = {}) {
-  const headers = { 'User-Agent': 'KuboArchive (https://www.kuboarchive.xyz, 1.0)' };
-  if (token) headers.Authorization = token;
-  let payload;
-  if (form) payload = new URLSearchParams(form);
-  else if (body) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
-  const response = await fetch(API + path, { method, headers, body: payload, redirect: 'error', signal: AbortSignal.timeout(8000) });
-  const data = response.status === 204 ? null : await response.json().catch(() => null);
-  return { status: response.status, data };
-}
-
-function tokenRecord(token, user) {
-  return {
-    discord_id: user.id,
-    username: user.username || 'unknown',
-    refresh_token: token.refresh_token,
-    access_token: token.access_token,
-    access_expires: new Date(Date.now() + (Number(token.expires_in) || 604800) * 1000).toISOString()
-  };
-}
-
-function sealRecord(record, secret) {
-  return { ...record, refresh_token: seal(record.refresh_token, secret), access_token: seal(record.access_token, secret) };
-}
-
-async function addToGuild(config, guildId, userId, accessToken, roles) {
-  const added = await discord(`/guilds/${guildId}/members/${userId}`, {
-    method: 'PUT', token: 'Bot ' + config.botToken, body: { access_token: accessToken, ...(roles.length ? { roles } : {}) }
-  });
-  if (added.status === 204) {  // already a member: Discord ignores `roles`, so add them one by one
-    for (const role of roles) {
-      await discord(`/guilds/${guildId}/members/${userId}/roles/${role}`, { method: 'PUT', token: 'Bot ' + config.botToken });
-    }
-  }
-  return added;
-}
-
-// ---------- verification flow ----------
-function page(result) {
-  return '/verify/?result=' + result;
-}
-
-function start(config) {
-  const state = randomBytes(32).toString('base64url');
-  const verifier = randomBytes(32).toString('base64url');
-  const authorize = new URL('/oauth2/authorize', DISCORD);
-  authorize.search = new URLSearchParams({
-    client_id: config.clientId,
-    response_type: 'code',
-    redirect_uri: config.redirectUri,
-    scope: 'identify guilds.join',
-    state,
-    prompt: 'consent',
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-    code_challenge_method: 'S256'
-  });
-  return redirect(authorize.href, [signedCookie(COOKIE, { state, verifier }, COOKIE_AGE, config.key)]);
-}
-
-async function callback(request, url, config) {
-  const original = readSignedCookie(request, COOKIE, config.key);
-  const clear = cookie(COOKIE, '', 0);
-  if (!original || !safeEqual(original.state, url.searchParams.get('state') || '')) return redirect(page('invalid'), [clear]);
-  if (url.searchParams.has('error')) return redirect(page('cancelled'), [clear]);
-  const code = url.searchParams.get('code');
-  if (!code || code.length > 1024) return redirect(page('invalid'), [clear]);
-  try {
-    const exchange = await discord('/oauth2/token', { method: 'POST', form: {
-      grant_type: 'authorization_code', client_id: config.clientId, client_secret: config.clientSecret,
-      code, redirect_uri: config.redirectUri, code_verifier: original.verifier } });
-    const token = exchange.data;
-    if (exchange.status !== 200 || !token?.access_token || !token?.refresh_token) throw new Error('exchange');
-    if (!String(token.scope || '').split(' ').includes('guilds.join')) return redirect(page('scope'), [clear]);
-    const me = await discord('/users/@me', { token: 'Bearer ' + token.access_token });
-    if (me.status !== 200 || !SNOWFLAKE.test(me.data?.id || '')) throw new Error('profile');
-    await rpc('kubo_restore_save', { args: sealRecord(tokenRecord(token, me.data), config.secret) });
-
-    let result = 'ok';
-    if (config.botToken && config.guildId) {
-      const joined = await addToGuild(config, config.guildId, me.data.id, token.access_token, config.roleId ? [config.roleId] : []);
-      if (![201, 204].includes(joined.status)) {
-        console.error('Verify: could not add member to the server', joined.status, joined.data?.code);
-        result = 'saved';
-      }
-    }
-    return redirect(page(result), [clear]);
-  } catch (error) {
-    console.error('Verify failed', error.message);
-    return redirect(page(error.status === 503 ? 'database' : 'failed'), [clear]);
-  }
+  return { origin, key, clientId: DISCORD_CLIENT_ID, clientSecret: DISCORD_CLIENT_SECRET,
+    ...restoreSettings(key) };
 }
 
 // ---------- bot API ----------
 async function fresh(row, config) {
-  let access = open(row.access_token, config.secret);
+  const access = open(row.access_token, config.secret);
   if (new Date(row.access_expires).getTime() - Date.now() > 120000) return { access };
   const refreshed = await discord('/oauth2/token', { method: 'POST', form: {
     grant_type: 'refresh_token', client_id: config.clientId, client_secret: config.clientSecret,
@@ -230,9 +107,7 @@ export default {
       return botApi(request, config);
     }
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
-    if (!config) return redirect(page('setup'));
-    if (url.origin !== config.origin) return redirect(config.origin + '/api/verify?action=start');
-    if (url.searchParams.get('action') === 'start') return start(config);
-    return callback(request, url, config);
+    // Members verify by signing in to the site (/api/auth asks for guilds.join).
+    return redirect('/api/auth?action=login&returnTo=' + encodeURIComponent('#/'));
   }
 };

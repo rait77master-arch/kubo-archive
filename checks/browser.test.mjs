@@ -49,7 +49,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
     await alice.getByRole('button',{ name:'Menu' }).click();
     const menu=alice.getByRole('navigation',{ name:'Main' });
-    assert.deepEqual(await menu.getByRole('link').allTextContents(),['Home','Chat','Settings','Rules','Users','Requests','Credits']);
+    assert.deepEqual(await menu.getByRole('link').allTextContents(),['Home','Settings','Rules','Users','Requests','Credits']);
     await menu.getByRole('link',{ name:'Settings' }).click();
     assert.equal(await alice.getByRole('link',{ name:/Discord server/ }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
     assert.equal(await alice.getByRole('link',{ name:/^Publications|^Organizations/ }).count(),0);
@@ -72,9 +72,9 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   });
   await t.test('signs in, displays Discord avatars and opens the profile dialog', async () => {
     for (const page of [alice,bob]) {
-      await page.goto(origin + '/#/chat');
-      await page.getByText('Log in with Discord to chat',{exact:true}).waitFor();
-      assert.equal(await page.locator('#discussionForm').isVisible(),false);
+      await page.goto(origin + '/#/chat');  // the chat was removed: its address leads home
+      await page.waitForFunction(() => location.hash === '#/');
+      assert.equal(await page.locator('a[href="#/chat"]').count(),0);
       await page.getByRole('button',{name:'Log in with Discord'}).click();
       await page.getByRole('button',{name:'Account',exact:true}).waitFor();
       await page.getByRole('button',{name:'Account',exact:true}).click();
@@ -83,40 +83,6 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
       assert.match(await dialog.locator('img').getAttribute('src'),/^https:\/\/cdn\.discordapp\.com\//);
       await dialog.getByRole('button',{name:'Close account'}).click();
     }
-  });
-  await t.test('polls across devices, escapes text, votes and handles mobile swipe', async () => {
-    const payload='<img src=x onerror=alert(1)> ' + 'longtext'.repeat(16);
-    await alice.locator('#discussionText').fill(payload);
-    await alice.getByRole('button',{ name:'Send',exact:true }).click();
-    await bob.getByText(payload,{ exact:true }).waitFor({ timeout:18000 });
-    const message=bob.locator('[data-item]').filter({ hasText:payload });
-    assert.equal(await message.locator('img').count(),1);
-    await message.getByRole('button',{ name:/^Like/ }).click();
-    await message.getByRole('button',{ name:'Like (1)' }).waitFor();
-    await message.getByRole('button',{ name:/^Dislike/ }).click();
-    await message.getByRole('button',{ name:'Dislike (1)' }).waitFor();
-    await message.getByRole('button',{ name:'Dislike (1)' }).click();
-    await message.getByRole('button',{ name:'Dislike (0)' }).waitFor();
-    await message.getByRole('button',{ name:'Reply to Alice' }).click();
-    await bob.locator('#discussionText').fill('Reply from the other browser');
-    await bob.getByRole('button',{name:'Send',exact:true}).click();
-    await alice.getByText('Reply from the other browser',{exact:true}).waitFor({timeout:18000});
-    const mobileItem=alice.locator('[data-item]').filter({hasText:'Reply from the other browser'});
-    const box=await mobileItem.locator('p').boundingBox();
-    const devtools=await alice.context().newCDPSession(alice);
-    await devtools.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+12,y:box.y+7}]});
-    for (const dx of [18,38,64,80]) {
-      await devtools.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:box.x+12+dx,y:box.y+7}]});
-    }
-    await devtools.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await alice.getByText('Replying to Bob',{ exact:true }).waitFor();
-    assert.ok(await alice.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    const notices=alice.getByRole('button',{ name:/^Notifications/ });
-    await notices.click();
-    await alice.getByRole('dialog',{ name:'Notifications' }).getByText('replied to your message').waitFor();
-    await alice.getByRole('button',{ name:'Mark all as read' }).click();
-    await alice.getByText('0 unread',{ exact:true }).waitFor();
-    await alice.getByRole('dialog',{ name:'Notifications' }).getByRole('button',{ name:'Close', exact:true }).click();
   });
   let projectUrl;
   await t.test('lets the site owner publish, edit and download projects', async () => {
@@ -186,6 +152,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await edit.getByRole('button',{name:'Save changes',exact:true}).click();
     await bob.getByRole('heading',{name:'Graphite HUD 2',exact:true}).waitFor();
     await alice.goto(origin + '/#/');
+    await alice.reload();  // alice is already on the home page, so goto alone would not refresh the catalog
     await alice.getByRole('heading',{name:'Graphite HUD 2'}).waitFor();
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
     assert.equal(await alice.getByRole('button',{name:'Filters'}).count(),0);
@@ -214,12 +181,6 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await alice.getByRole('button',{name:'Delete',exact:true}).click();
     await alice.getByRole('button',{name:'Delete comment',exact:true}).click();
     await alice.getByText('No comments yet.',{exact:true}).waitFor();
-    await bob.goto(origin + '/#/chat');
-    await bob.getByText('Connected',{exact:true}).waitFor();
-    await bob.context().setOffline(true);
-    await bob.getByText('Offline',{exact:true}).waitFor();
-    await bob.context().setOffline(false);
-    await bob.getByText('Connected',{exact:true}).waitFor();
   });
   assert.deepEqual(errors,[]);
 });
