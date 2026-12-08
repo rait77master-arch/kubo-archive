@@ -23,7 +23,7 @@ function signature(name, data, key) {
   return createHmac('sha256', key).update(name + '.' + data).digest('base64url');
 }
 
-function signedCookie(name, data, age, key) {
+export function signedCookie(name, data, age, key) {
   const payload = Buffer.from(JSON.stringify({
     ...data,
     expires: Math.floor(Date.now() / 1000) + age
@@ -31,7 +31,7 @@ function signedCookie(name, data, age, key) {
   return cookie(name, payload + '.' + signature(name, payload, key), age);
 }
 
-function readSignedCookie(request, name, key) {
+export function readSignedCookie(request, name, key) {
   const value = getCookie(request, name);
   const parts = /^([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/.exec(value);
   if (!parts) return null;

@@ -17,7 +17,8 @@ export const migration = await readFile(new URL('supabase/kubo-archive.sql', roo
   await readFile(new URL('supabase/004-users.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/005-roles.sql', root), 'utf8') + '\n' +
   await readFile(new URL('supabase/006-redesign.sql', root), 'utf8') + '\n' +
-  await readFile(new URL('supabase/007-pages.sql', root), 'utf8');
+  await readFile(new URL('supabase/007-pages.sql', root), 'utf8') + '\n' +
+  await readFile(new URL('supabase/008-restore.sql', root), 'utf8');
 
 export const discordAccounts = {
   alice: { id:'100000000000000001', username:'alice', global_name:'Alice',

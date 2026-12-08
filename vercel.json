@@ -8,6 +8,10 @@
       "destination": "/api/auth"
     },
     {
+      "source": "/api/verify/callback",
+      "destination": "/api/verify"
+    },
+    {
       "source": "/p/:id(\\d+)",
       "destination": "/api/share?id=:id"
     },
