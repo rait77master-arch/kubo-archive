@@ -2,6 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
+  "redirects": [
+    {
+      "source": "/verify",
+      "destination": "/#/verify",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/auth/callback",

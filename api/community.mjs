@@ -74,11 +74,14 @@ function projectFields(body) {
 }
 
 // Rules: a title and optional details. Credits: a name, optional text, photo and link.
+// Verify: the first item is the heading, text and banner photo; the others are points.
 function pageItems(body) {
-  const key = choice(body.key, ['rules','credits'], 'page');
-  const items = list(body.items, 'items', 40).map(item => {
+  const key = choice(body.key, ['rules','credits','verify'], 'page');
+  const items = list(body.items, 'items', key === 'verify' ? 8 : 40).map(item => {
     if (!item || typeof item !== 'object') invalid('item');
     if (key === 'rules') return { title: text(item.title, 'rule', 120), text: text(item.text ?? '', 'rule details', 400, 0) };
+    if (key === 'verify') return { title: text(item.title, 'title', 80), text: text(item.text ?? '', 'text', 400, 0),
+      image: item.image ? httpsLink(item.image, 'photo') : '' };
     const clean = { title: text(item.title, 'name', 60), text: text(item.text ?? '', 'credit text', 200, 0) };
     clean.image = item.image ? httpsLink(item.image, 'photo') : '';
     clean.link = item.link ? httpsLink(item.link, 'link') : '';
@@ -174,7 +177,7 @@ async function parseBody(request) {
 function getQuery(action, q, actor) {
   switch (action) {
     case 'catalog': return ['kubo_catalog', { actor }];
-    case 'page': return ['kubo_page', { page_key: choice(q.get('key'), ['rules','credits'], 'page') }];
+    case 'page': return ['kubo_page', { page_key: choice(q.get('key'), ['rules','credits','verify'], 'page') }];
     case 'download': {
       const link = q.has('link') ? Number(q.get('link')) : 0;
       if (!Number.isInteger(link) || link < 0 || link > 9) invalid('download link');

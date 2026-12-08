@@ -119,6 +119,11 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await reply(app.write('page_update',{ key:'rules', items:[{ title:'Be kind' }] },alice),403);
     await reply(app.write('page_update',{ key:'credits', items:[{ title:'X', link:'http://bad.example' }] },cara),400);
     await reply(app.write('page_update',{ key:'credits', items:[{ title:'Kubo', text:'Thanks', image:'https://images.example.org/a.png', link:'https://kubo.example/' }] },cara));
+    // The owner edits the verify page: heading with a banner photo, then points (at most 8 rows).
+    await reply(app.write('page_update',{ key:'verify', items:[{ title:'Join Kubo', text:'Welcome', image:'https://images.example.org/b.png' },{ title:'Fast' }] },cara));
+    assert.deepEqual(await reply(app.get('page',{ key:'verify' })),[{ title:'Join Kubo', text:'Welcome', image:'https://images.example.org/b.png' },{ title:'Fast', text:'', image:'' }]);
+    await reply(app.write('page_update',{ key:'verify', items:Array.from({ length:9 },(_,i)=>({ title:'P'+i })) },cara),400);
+    await reply(app.write('page_update',{ key:'verify', items:[{ title:'X' }] },alice),403);
     assert.deepEqual(await reply(app.get('page',{ key:'credits' })),[{ title:'Kubo', text:'Thanks', image:'https://images.example.org/a.png', link:'https://kubo.example/' }]);
     await reply(app.get('page',{ key:'other' }),400);
     await reply(app.write('category_create',{ name:'Resource packs', color:'#ff0000' },alice),403);
