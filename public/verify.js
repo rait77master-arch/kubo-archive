@@ -6,7 +6,10 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const INVITE = 'https://discord.gg/xbPFykgEX4';
   const RETURN_KEY = 'kubo-verify-return';  // set when verification starts here, so we go back to Discord after
-  const DEFAULT = { title: 'Kubo Archive', text: 'Verify your Discord account to get access to the server.', image: '' };
+  const DEFAULT = { title: 'Kubo Archive', text: 'Verify your Discord account to get access to the server.', image: '', icon: '' };
+  const DEFAULT_ICON = '/icon-192.png?v=2';
+  const cssUrl = url => `url("${url.replace(/["\\\n]/g, '')}")`;
+  const https = url => /^https:\/\//i.test(url || '') ? url : '';
   const AUTH_MESSAGES = {
     setup: 'Verification is not configured yet.',
     cancelled: 'Verification was cancelled. You can try again when you’re ready.',
@@ -32,11 +35,10 @@
     $('vTitle').textContent = head.title || DEFAULT.title;
     $('vText').textContent = head.text;
     $('vText').hidden = !head.text;
-    const image = /^https:\/\//i.test(head.image || '') ? head.image : '';
-    $('vbg').style.backgroundImage = image ? `url("${image.replace(/["\\]/g, '')}")` : '';
+    const image = https(head.image);
+    $('vbg').style.backgroundImage = image ? cssUrl(image) : '';
     $('vbg').classList.toggle('has-image', !!image);
-    $('vBanner').style.backgroundImage = image ? `url("${image.replace(/["\\]/g, '')}")` : '';
-    $('vBanner').classList.toggle('has-image', !!image);
+    $('vIcon').src = https(head.icon) || DEFAULT_ICON;
     $('vEdit').hidden = profile?.role !== 'owner';
   }
 
@@ -76,42 +78,50 @@
     state(authError);
   }
 
-  // ---- owner editing ----
+  // ---- owner editing: title, text, icon and background ----
   const dialog = $('vDialog'), form = $('vForm');
-  function setPhoto(url) {
-    form.elements.image.value = url || '';
-    $('vThumb').style.backgroundImage = url ? `url("${url.replace(/["\\]/g, '')}")` : '';
+  const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  function setPhoto(name, url) {
+    form.elements[name].value = url || '';
+    const thumb = form.querySelector(`[data-photo="${name}"] .vthumb`);
+    const shown = url || (name === 'icon' ? DEFAULT_ICON : '');
+    thumb.style.backgroundImage = shown ? cssUrl(shown) : '';
   }
   function fail(message) { $('vError').textContent = message; $('vError').hidden = !message; }
   $('vEdit').addEventListener('click', () => {
     form.elements.title.value = head.title || '';
     form.elements.text.value = head.text || '';
-    setPhoto(head.image || '');
+    setPhoto('icon', https(head.icon));
+    setPhoto('image', https(head.image));
     fail('');
     dialog.showModal();
   });
   $('vCancel').addEventListener('click', () => dialog.close());
-  $('vClear').addEventListener('click', () => setPhoto(''));
-  $('vFile').addEventListener('change', async event => {
-    const file = event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) return fail('Use a PNG, JPEG, WebP or GIF photo.');
-    if (file.size > 4 * 1024 * 1024) return fail('The photo must be 4 MB or smaller.');
-    fail('');
-    $('vThumb').classList.add('loading');
-    try {
-      const response = await fetch('/api/community?action=image_upload', { method: 'POST', cache: 'no-store', signal: timeout(60000),
-        headers: { 'Content-Type': file.type, 'X-Kubo-CSRF': csrf }, body: file });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.url) throw new Error(data?.error || 'Upload failed.');
-      setPhoto(data.url);
-    } catch (error) { fail(error.message); }
-    finally { $('vThumb').classList.remove('loading'); }
-  });
+  for (const box of form.querySelectorAll('[data-photo]')) {
+    const name = box.dataset.photo, thumb = box.querySelector('.vthumb');
+    box.querySelector('[data-clear]').addEventListener('click', () => setPhoto(name, ''));
+    box.querySelector('input[type=file]').addEventListener('change', async event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      if (!PHOTO_TYPES.includes(file.type)) return fail('Use a PNG, JPEG, WebP or GIF photo.');
+      if (file.size > 4 * 1024 * 1024) return fail('The photo must be 4 MB or smaller.');
+      fail('');
+      thumb.classList.add('loading');
+      try {
+        const response = await fetch('/api/community?action=image_upload', { method: 'POST', cache: 'no-store', signal: timeout(60000),
+          headers: { 'Content-Type': file.type, 'X-Kubo-CSRF': csrf }, body: file });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.url) throw new Error(data?.error || 'Upload failed.');
+        setPhoto(name, data.url);
+      } catch (error) { fail(error.message); }
+      finally { thumb.classList.remove('loading'); }
+    });
+  }
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const item = { title: form.elements.title.value.trim(), text: form.elements.text.value.trim(), image: form.elements.image.value };
+    const item = { title: form.elements.title.value.trim(), text: form.elements.text.value.trim(),
+      image: form.elements.image.value, icon: form.elements.icon.value };
     if (!item.title) return fail('Add a title.');
     $('vSave').disabled = true;
     try {
