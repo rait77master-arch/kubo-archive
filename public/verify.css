@@ -31,8 +31,7 @@ body{margin:0;min-height:100vh;min-height:100dvh;color:#f2f3f5;font:15px/1.5 Int
 .vnote{margin:0;color:#b5bac1;font-size:13.5px}
 .verr{margin:0;padding:10px 12px;border-radius:10px;background:rgba(242,63,67,.14);border:1px solid rgba(242,63,67,.38);color:#ffb3b5;font-size:13.5px}
 .verr[hidden]{display:none}
-.vfine{margin:6px 0 0;color:#8a8e97;font-size:12px;line-height:1.45}
-.vpowered{margin:0;color:#6d7079;font-size:12.5px}
+.vpowered{margin:6px 0 0;color:#6d7079;font-size:12.5px}
 .vpowered b{color:#b5bac1;font-weight:650}
 .vedit{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:2;display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;cursor:pointer;backdrop-filter:blur(8px)}
 .vedit[hidden]{display:none}
