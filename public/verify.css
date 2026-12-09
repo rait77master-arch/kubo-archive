@@ -1,21 +1,17 @@
-/* Standalone verify page (/verify), RestoreCord-style */
+/* Standalone verify page (/verify): minimal, RestoreCord-style */
 *{box-sizing:border-box}
 html{color-scheme:dark;background:#050507}
-body{margin:0;min-height:100vh;min-height:100dvh;color:#f2f3f5;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:#050507;overflow-x:hidden}
-.vbg{position:fixed;inset:0;z-index:0;background:radial-gradient(60% 50% at 50% 0%,rgba(88,101,242,.22),transparent 70%),radial-gradient(40% 40% at 85% 100%,rgba(140,100,255,.12),transparent 70%),#050507;background-size:cover;background-position:center}
-.vbg.has-image{filter:blur(28px) brightness(.38) saturate(1.2);transform:scale(1.15)}
-.vbg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.2),rgba(5,5,7,.75))}
-.vwrap{position:relative;z-index:1;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px 16px calc(24px + env(safe-area-inset-bottom))}
-.vcard{position:relative;width:100%;max-width:420px;padding:0 28px 26px;border-radius:20px;background:rgba(17,18,22,.82);border:1px solid rgba(255,255,255,.08);box-shadow:0 30px 80px rgba(0,0,0,.55);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);text-align:center;overflow:hidden;animation:vin .45s ease both}
-@keyframes vin{from{opacity:0;transform:translateY(10px) scale(.98)}}
-.vbanner{height:96px;margin:0 -28px;background:linear-gradient(135deg,#5865f2,#8b5cf6 60%,#2b2d31);background-size:cover;background-position:center}
-.vbanner.has-image{height:128px}
-.vicon{width:96px;height:96px;margin:-48px auto 0;border-radius:50%;padding:5px;background:rgba(17,18,22,1);position:relative}
-.vicon img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#000}
-.vname{margin:12px 0 4px;font-size:24px;font-weight:750;letter-spacing:-.01em;word-break:break-word}
-.vtext{margin:0 0 20px;color:#b5bac1;white-space:pre-line}
-.vtext[hidden]+.vstate{margin-top:18px}
-.vstate{display:grid;gap:12px;min-height:52px;place-items:stretch}
+body{margin:0;min-height:100vh;min-height:100dvh;color:#f2f3f5;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:#050507;overflow:hidden auto}
+.vbg{position:fixed;inset:0;z-index:0;background:radial-gradient(60% 45% at 50% 30%,rgba(88,101,242,.25),transparent 70%),#050507}
+.vbg.has-image{inset:-48px;background-size:cover;background-position:center;filter:blur(26px) brightness(.38) saturate(1.25)}
+.vwrap{position:relative;z-index:1;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:40px 24px calc(28px + env(safe-area-inset-bottom))}
+.vin{width:100%;max-width:380px;display:grid;justify-items:center;gap:14px;text-align:center;animation:vin .45s ease both}
+@keyframes vin{from{opacity:0;transform:translateY(10px)}}
+.vicon{width:112px;height:112px;border-radius:50%;object-fit:cover;background:#000;border:3px solid rgba(255,255,255,.16);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.vname{margin:6px 0 0;font-size:30px;line-height:1.1;font-weight:750;letter-spacing:-.01em;word-break:break-word;text-wrap:balance}
+.vtext{margin:0;color:#c9ccd1;white-space:pre-line}
+.vtext[hidden]{display:none}
+.vstate{width:100%;display:grid;gap:10px;min-height:52px;margin-top:8px}
 .vspin{justify-self:center;align-self:center;width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;animation:vrot .8s linear infinite}
 @keyframes vrot{to{transform:rotate(360deg)}}
 .vbtn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#f2f3f5;color:#111;font:inherit;font-weight:650;text-decoration:none;cursor:pointer;transition:background .15s,transform .15s}
@@ -24,37 +20,38 @@ body{margin:0;min-height:100vh;min-height:100dvh;color:#f2f3f5;font:15px/1.5 Int
 .vbtn svg{width:22px;height:22px;flex:none}
 .vbtn-discord{width:100%;min-height:52px;font-size:16px;background:#5865f2;color:#fff;box-shadow:0 8px 24px rgba(88,101,242,.35)}
 .vbtn-discord:hover{background:#4752c4}
-.vbtn-ghost{background:rgba(255,255,255,.07);color:#f2f3f5}
-.vbtn-ghost:hover{background:rgba(255,255,255,.12)}
-.vok{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(35,165,90,.12);border:1px solid rgba(35,165,90,.35);text-align:left}
+.vbtn-ghost{background:rgba(255,255,255,.08);color:#f2f3f5}
+.vbtn-ghost:hover{background:rgba(255,255,255,.14)}
+.vok{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(35,165,90,.14);border:1px solid rgba(35,165,90,.4);text-align:left;backdrop-filter:blur(8px)}
 .vok-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;background:#23a55a;color:#fff}
 .vok-icon svg{width:18px;height:18px}
 .vok b{display:block;color:#fff}
 .vok small{display:flex;align-items:center;gap:6px;color:#b5bac1;font-size:13px}
 .vok small img{width:18px;height:18px;border-radius:50%}
 .vnote{margin:0;color:#b5bac1;font-size:13.5px}
-.verr{margin:0;padding:10px 12px;border-radius:10px;background:rgba(242,63,67,.12);border:1px solid rgba(242,63,67,.35);color:#ffb3b5;font-size:13.5px}
+.verr{margin:0;padding:10px 12px;border-radius:10px;background:rgba(242,63,67,.14);border:1px solid rgba(242,63,67,.38);color:#ffb3b5;font-size:13.5px}
 .verr[hidden]{display:none}
-.vfine{margin:18px 0 0;color:#80848e;font-size:12px;line-height:1.45}
+.vfine{margin:6px 0 0;color:#8a8e97;font-size:12px;line-height:1.45}
 .vpowered{margin:0;color:#6d7079;font-size:12.5px}
 .vpowered b{color:#b5bac1;font-weight:650}
-.vedit{position:absolute;top:12px;right:12px;z-index:2;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;cursor:pointer}
+.vedit{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:2;display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;cursor:pointer;backdrop-filter:blur(8px)}
 .vedit[hidden]{display:none}
-.vedit:hover{background:rgba(0,0,0,.7)}
-.vedit svg{width:16px;height:16px}
+.vedit:hover{background:rgba(255,255,255,.18)}
+.vedit svg{width:18px;height:18px}
 .vdialog{width:min(440px,calc(100% - 24px));padding:22px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:#16171b;color:#f2f3f5}
 .vdialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
 .vdialog h2{margin:0 0 14px;font-size:18px}
 .vdialog form{display:grid;gap:12px}
 .vdialog label{display:grid;gap:6px;font-size:13px;color:#b5bac1}
-.vdialog input,.vdialog textarea{width:100%;padding:10px 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#0d0e11;color:#f2f3f5;font:inherit;resize:vertical}
+.vdialog input,.vdialog textarea{width:100%;padding:10px 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#0d0e11;color:#f2f3f5;font:inherit;font-size:16px;resize:vertical}
 .vdialog input:focus,.vdialog textarea:focus{outline:2px solid #5865f2;outline-offset:-1px}
 .vphoto{display:grid;gap:6px;font-size:13px;color:#b5bac1}
 .vphoto-row{display:flex;align-items:center;gap:8px}
-.vphoto-row .vbtn{min-height:36px;padding:0 12px;font-size:13px}
-.vthumb{width:64px;height:40px;border-radius:8px;background:#0d0e11 center/cover;border:1px solid rgba(255,255,255,.1)}
+.vphoto-row .vbtn{min-height:38px;padding:0 12px;font-size:13px;display:inline-flex}
+.vthumb{width:64px;height:40px;flex:none;border-radius:8px;background:#0d0e11 center/cover;border:1px solid rgba(255,255,255,.1)}
+.vthumb-round{width:40px;border-radius:50%}
 .vthumb.loading{opacity:.4}
 .vactions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
-@media (max-width:480px){.vcard{padding:0 20px 22px}.vbanner{margin:0 -20px}.vname{font-size:22px}}
-@media (prefers-reduced-motion:reduce){.vcard,.vspin{animation:none}}
+@media (max-width:420px){.vname{font-size:26px}.vicon{width:100px;height:100px}}
+@media (prefers-reduced-motion:reduce){.vin,.vspin{animation:none}}

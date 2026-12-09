@@ -74,14 +74,14 @@ function projectFields(body) {
 }
 
 // Rules: a title and optional details. Credits: a name, optional text, photo and link.
-// Verify: the first item is the heading, text and banner photo; the others are points.
+// Verify: the first item is the heading, text, background photo and icon.
 function pageItems(body) {
   const key = choice(body.key, ['rules','credits','verify'], 'page');
   const items = list(body.items, 'items', key === 'verify' ? 8 : 40).map(item => {
     if (!item || typeof item !== 'object') invalid('item');
     if (key === 'rules') return { title: text(item.title, 'rule', 120), text: text(item.text ?? '', 'rule details', 400, 0) };
     if (key === 'verify') return { title: text(item.title, 'title', 80), text: text(item.text ?? '', 'text', 400, 0),
-      image: item.image ? httpsLink(item.image, 'photo') : '' };
+      image: item.image ? httpsLink(item.image, 'photo') : '', icon: item.icon ? httpsLink(item.icon, 'icon') : '' };
     const clean = { title: text(item.title, 'name', 60), text: text(item.text ?? '', 'credit text', 200, 0) };
     clean.image = item.image ? httpsLink(item.image, 'photo') : '';
     clean.link = item.link ? httpsLink(item.link, 'link') : '';

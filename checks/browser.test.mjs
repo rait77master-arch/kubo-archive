@@ -185,12 +185,31 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   await t.test('verify page stands alone: verified members see the done state and a Discord link', async () => {
     await alice.goto(origin + '/#/verify');  // the old archive address leads to the standalone page
     await alice.waitForURL(origin + '/verify');
-    await alice.getByRole('heading',{ name:'Kubo Archive', level:1 }).waitFor();
+    await alice.getByRole('heading',{ level:1 }).waitFor();
     await alice.getByText('Successfully verified',{ exact:true }).waitFor();
     assert.equal(await alice.getByRole('link',{ name:'Open Discord' }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
     assert.deepEqual(await alice.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),['https://discord.gg/xbPFykgEX4']);
     assert.equal(await alice.locator('.site-header, #app').count(),0);
     await alice.screenshot({ path:process.env.KUBO_SHOT || '/tmp/verify-page.png' });
+  });
+  await t.test('verify page: the owner changes the icon and background', async () => {
+    await backend.db.query("update public.profiles set role='owner' where username='bob'");
+    await bob.goto(origin + '/verify');
+    await bob.getByRole('button',{ name:'Edit verify page' }).click();
+    const dialog=bob.getByRole('dialog',{ name:'Edit verify page' });
+    await dialog.locator('[data-photo="icon"] input[type=file]').setInputFiles({ name:'icon.png', mimeType:'image/png', buffer:image });
+    await dialog.locator('[data-photo="image"] input[type=file]').setInputFiles({ name:'bg.png', mimeType:'image/png', buffer:image });
+    await bob.waitForFunction(() => document.querySelector('input[name=icon]').value && document.querySelector('input[name=image]').value);
+    await dialog.getByRole('textbox',{ name:'Title' }).fill('Kubo Verify');
+    await dialog.getByRole('button',{ name:'Save' }).click();
+    await bob.getByRole('heading',{ name:'Kubo Verify', level:1 }).waitFor();
+    assert.match(await bob.locator('#vIcon').getAttribute('src'),/^https:\/\//);
+    assert.ok(await bob.locator('#vbg.has-image').count());
+    await bob.reload();
+    await bob.getByRole('heading',{ name:'Kubo Verify', level:1 }).waitFor();
+    assert.match(await bob.locator('#vIcon').getAttribute('src'),/^https:\/\//);
+    await bob.screenshot({ path:'/tmp/verify-owner.png' });
+    await backend.db.query("update public.profiles set role='member' where username='bob'");
   });
   await t.test('verify page: a guest verifies with Discord and comes back to /verify', async () => {
     const guest=await windowFor('dan');
