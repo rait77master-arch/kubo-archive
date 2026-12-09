@@ -35,19 +35,41 @@ let sessionKnown = false;
 let redirectingToLogin = false;
 let signingOut = false;
 let sessionReady;
+// The last known account and catalog are kept in this browser so a returning visitor sees
+// their buttons and the project list at once; the server still checks every action.
+const PROFILE_CACHE = 'kubo-profile-v1';
+const CATALOG_CACHE = 'kubo-catalog-v1';
+let profileGuessed = false;
+function readCache(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+function writeCache(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
 
-function applyProfile(profile, csrf = null) {
+function applyProfile(profile, csrf = null, cached = false) {
+  const before = JSON.stringify(accountProfile ?? null);
+  const same = before === JSON.stringify(profile ?? null);
   accountProfile = profile;
   user = profile?.name || '';
   csrfToken = csrf;
+  if (!cached) writeCache(PROFILE_CACHE, { profile: profile ?? null });
+  // The guessed account was right: keep the page as it is, only the CSRF token was missing.
+  if (!cached && profileGuessed && same) {
+    syncGuestGate();
+    scheduleNotifications(0);
+    return;
+  }
   if (!user) {
     if (profileDialog.open && !$('profileLogout').hidden) profileDialog.close();
     $('notificationsDialog').close();
     notificationCount = 0;
   }
   nav();
+  if (typeof syncAddButton === 'function') syncAddButton();
   updateDiscussionAccount();
-  scheduleNotifications(0);
+  if (!cached) scheduleNotifications(0);
+  // A project page drawn for the guessed account is redrawn for the real one.
+  if (!cached && profileGuessed && !same && currentPage() === 'entry') {
+    const id = +location.hash.replace(/^#\/?/, '').split('/')[1];
+    if (id) detail(id);
+  }
 }
 
 async function loadSession() {
@@ -146,17 +168,23 @@ function card(e){const href='#/entry/'+e.id,files=e.links.length;
     ${files?`<div class="cf"><button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button></div>`:''}</div></article>`}
 function isAdmin(){return can('projects')}
 function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
-async function loadCatalog(force=false){
-  if(catalogRequest&&!force)return catalogRequest;
-  catalogRequest=(async()=>{
+function applyCatalog(data){
+  categoryList=data.categories;
+  cats=Object.fromEntries(categoryList.map(c=>[c.slug,[c.name,c.color]]));
+  entries=data.projects.map(toEntry);
+  archiveRatings=Object.fromEntries(data.projects.map(p=>[p.id,p.rating]));
+  catalogLoaded=true;
+}
+let catalogSettled=true;
+// force: fetch a fresh copy. join: with force, reuse a request that is still on its way.
+async function loadCatalog(force=false,join=false){
+  if(catalogRequest&&(!force||(join&&!catalogSettled)))return catalogRequest;
+  catalogSettled=false;
+  const request=catalogRequest=(async()=>{
     const data=await apiGet('catalog');
-    categoryList=data.categories;
-    cats=Object.fromEntries(categoryList.map(c=>[c.slug,[c.name,c.color]]));
-    entries=data.projects.map(toEntry);
-    archiveRatings=Object.fromEntries(data.projects.map(p=>[p.id,p.rating]));
-    catalogLoaded=true;
-  })();
-  try{await catalogRequest}catch(error){catalogRequest=null;throw error}
+    if(catalogRequest===request){applyCatalog(data);writeCache(CATALOG_CACHE,data)}
+  })().finally(()=>{if(catalogRequest===request)catalogSettled=true});
+  try{await request}catch(error){if(catalogRequest===request)catalogRequest=null;throw error}
 }
 const PAGE_SIZE = 24;
 const listingStates = new Map();
@@ -275,7 +303,8 @@ function backArchive() {
 }
 async function detail(id, focus){
   const signal=activePage.signal;
-  await sessionReady;
+  if(!catalogLoaded)loadCatalog().catch(()=>{});  // fetched alongside the session, not after it
+  if(!profileGuessed)await sessionReady;
   if(signal.aborted)return;
   if(!catalogLoaded){
     app.innerHTML=`<div class="detail">${skeleton(3)}</div>`;
@@ -698,8 +727,17 @@ document.addEventListener('keydown', event => {
 function initArchive() {
   window.addEventListener('hashchange', route);
   applyPrefs();
-  nav();
+  const knownAccount = readCache(PROFILE_CACHE);
+  if (knownAccount && typeof knownAccount === 'object' && 'profile' in knownAccount) {
+    profileGuessed = true;
+    applyProfile(knownAccount.profile, null, true);
+  } else nav();
+  const knownCatalog = readCache(CATALOG_CACHE);
+  if (knownCatalog?.projects && knownCatalog?.categories) {
+    try { applyCatalog(knownCatalog); } catch { catalogLoaded = false; }
+  }
   sessionReady = loadSession().finally(() => { sessionKnown = true; syncGuestGate(); });
+  loadCatalog(true).catch(() => {});
   route();
   restoreLoginDraft();
   reportLoginResult();

@@ -16,7 +16,7 @@ async function loadArchiveRatings() {
   const gridNode = $('grid');
   if (!gridNode) return;
   try {
-    await loadCatalog(true);
+    await loadCatalog(true, true);
     if ($('grid') !== gridNode) return;
     refreshFilters();
     grid();
