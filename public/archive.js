@@ -402,9 +402,11 @@ function projectFields(e={}){
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">2</span>Filter</h3><div class="pf-chips" role="radiogroup" aria-label="Filter">${chips}</div></section>
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">3</span>Photos<small>${MAX_PHOTOS} max · the first is the cover</small></h3>
     <div class="pf-photos" data-image-list>${(e.images||[]).map(photoTile).join('')}<label class="pf-add-photo" data-add-photo>${ico('image')}<span>Add photos</span><input type="file" accept="image/*" multiple data-upload-image hidden></label></div></section>
-  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>upload a file (up to 5 GB) or paste a link</small></h3>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>${MAX_FILES} max</small></h3>
     <div class="pf-files" data-link-list>${(e.links||[]).map(fileRow).join('')}</div>
-    <div class="pf-add-row"><label class="pf-add" data-add-file>${ico('upload')}<span><b>Upload file</b><small>stored on Kubo Archive</small></span><input type="file" multiple data-upload-file hidden></label><button type="button" class="pf-add" data-add-link>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></div></section>
+    <div class="seg pf-mode" role="radiogroup" aria-label="Add a download as"><button type="button" role="radio" aria-checked="true" data-link-mode="file">${ico('upload')}<span>File</span></button><button type="button" role="radio" aria-checked="false" data-link-mode="link">${ico('link')}<span>Link</span></button></div>
+    <label class="pf-add pf-drop" data-add-file>${ico('upload')}<span><b>Upload file</b><small>up to 5 GB · choose or drop it here</small></span><input type="file" multiple data-upload-file hidden></label>
+    <button type="button" class="pf-add" data-add-link hidden>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></section>
   <p class="pf-note">Only share your own projects or ones you have permission to distribute.</p></div>`;
 }
 function projectPayload(form){
@@ -476,20 +478,37 @@ async function uploadFile(file,list){
     row.outerHTML=fileRow({label,url:ticket.url,size:ticket.size});
   }catch(error){if(cancelled)return;row.remove();showToast(error.message,true)}
 }
+async function uploadFiles(files){
+  const list=$('actionFields').querySelector('[data-link-list]');
+  const room=MAX_FILES-list.children.length;
+  if(files.length>room)showToast(`Up to ${MAX_FILES} downloads.`,true);
+  await Promise.all(files.slice(0,Math.max(0,room)).map(file=>uploadFile(file,list)));
+}
+// Files can also be dropped on the upload area.
+for(const type of ['dragenter','dragover'])$('actionFields').addEventListener(type,event=>{
+  const zone=event.target.closest?.('[data-add-file]');if(!zone||!event.dataTransfer?.types.includes('Files'))return;
+  event.preventDefault();event.dataTransfer.dropEffect='copy';zone.classList.add('is-drop');
+});
+$('actionFields').addEventListener('dragleave',event=>{const zone=event.target.closest?.('[data-add-file]');if(zone&&!zone.contains(event.relatedTarget))zone.classList.remove('is-drop')});
+$('actionFields').addEventListener('drop',event=>{
+  const zone=event.target.closest?.('[data-add-file]');if(!zone)return;
+  event.preventDefault();zone.classList.remove('is-drop');
+  const files=[...(event.dataTransfer?.files||[])];if(files.length)uploadFiles(files);
+});
 $('actionFields').addEventListener('click',event=>{
   const button=event.target.closest('button');if(!button)return;
+  if(button.hasAttribute('data-link-mode')){
+    const fields=$('actionFields'),link=button.dataset.linkMode==='link';
+    button.parentElement.querySelectorAll('[data-link-mode]').forEach(b=>b.setAttribute('aria-checked',String(b===button)));
+    fields.querySelector('[data-add-file]').hidden=link;fields.querySelector('[data-add-link]').hidden=!link;
+    return;
+  }
   if(button.hasAttribute('data-add-link')){const list=$('actionFields').querySelector('[data-link-list]');if(list.children.length<MAX_FILES){list.insertAdjacentHTML('beforeend',fileRow({label:'Download',url:''}));list.lastElementChild.querySelector('input[name="link_url"]').focus()}else showToast(`Up to ${MAX_FILES} downloads.`,true)}
   else if(button.hasAttribute('data-remove-row'))button.closest('[data-link-row],[data-image-row]').remove();
 });
 $('actionFields').addEventListener('change',async event=>{
   const input=event.target;
-  if(input.matches('[data-upload-file]')&&input.files.length){
-    const list=$('actionFields').querySelector('[data-link-list]');const files=[...input.files];input.value='';
-    const room=MAX_FILES-list.children.length;
-    if(files.length>room)showToast(`Up to ${MAX_FILES} downloads.`,true);
-    await Promise.all(files.slice(0,Math.max(0,room)).map(file=>uploadFile(file,list)));
-    return;
-  }
+  if(input.matches('[data-upload-file]')&&input.files.length){const files=[...input.files];input.value='';await uploadFiles(files);return}
   if(input.matches('[data-upload-image]')&&input.files.length){
     const list=$('actionFields').querySelector('[data-image-list]');const files=[...input.files];input.value='';
     const room=MAX_PHOTOS-list.querySelectorAll('[data-image-row],[data-uploading]').length;

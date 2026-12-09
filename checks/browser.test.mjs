@@ -102,6 +102,11 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await form.getByRole('textbox',{name:'Full description'}).fill('Full <b>description</b> text');
     assert.equal(await form.getByRole('textbox',{name:'Version'}).count(),0);
     assert.equal(await form.getByRole('textbox',{name:'Photo link'}).count(),0);
+    // Uploading a file is the default; the slider switches to links.
+    assert.equal(await form.getByRole('radio',{name:'File'}).getAttribute('aria-checked'),'true');
+    assert.equal(await form.getByRole('button',{name:/^Add link/}).count(),0);
+    await form.getByRole('radio',{name:'Link'}).click();
+    assert.equal(await form.locator('[data-add-file]').isVisible(),false);
     await form.getByRole('button',{name:/^Add link/}).click();
     await form.getByRole('textbox',{name:'Button name'}).fill('Main');
     await form.getByRole('textbox',{name:'Download link'}).fill('https://downloads.example.org/hud.jar');
