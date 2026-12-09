@@ -445,7 +445,7 @@ app.addEventListener('submit', async event => {
 });
 
 // ---- rules and credits: the owner edits both ----
-let pageItems = { rules: [], credits: [], verify: [] };
+let pageItems = { rules: [], credits: [] };
 const editButton = key => isOwner() ? `<button type="button" class="pill-button" data-edit-page="${key}">${ico('pencil')}<span>Edit</span></button>` : '';
 function rulesMarkup(items) {
   return items.length ? `<div class="box rules">${items.map((r, i) => `<div class="rule"><span>${String(i + 1).padStart(2, '0')}</span><div><b>${esc(r.title)}</b>${r.text ? `<p>${esc(r.text)}</p>` : ''}</div></div>`).join('')}</div>`
@@ -497,50 +497,11 @@ async function showCredits() {
       || '<p class="community-empty">The team will appear here.</p>';
   } catch (error) { if (!signal.aborted) pageError($('creditsList'), error, route); }
 }
-// ---- verify page: the owner edits the heading, banner photo and points ----
-const VERIFY_DEFAULT = [
-  { title: 'Verify your account', text: 'Log in with Discord to get access to the Kubo Archive server.', image: '' },
-  { title: 'Instant access', text: 'You get the verified role right away.' },
-  { title: 'Server backup', text: 'If our server is ever deleted or taken down, you will be added to the new Kubo Archive server automatically.' },
-  { title: 'Only Kubo servers', text: 'We never add you anywhere else, never message you and never see your password.' }
-];
-const VERIFY_RETURN = 'kubo-verify-return';  // set when verification starts here, so we go back to Discord after
-async function showVerify() {
-  const signal = activePage.signal;
-  pageShell('Verify', '<span id="pageTools"></span>', `<div id="verifyPage">${skeleton(2)}</div>`);
-  try {
-    const saved = await loadPage('verify', signal);
-    await sessionReady;
-    if (signal.aborted || !$('verifyPage')) return;
-    if (!saved.length) pageItems.verify = VERIFY_DEFAULT.map(item => ({ ...item, image: item.image || '' }));
-    const [head, ...points] = pageItems.verify;
-    const done = canUse();
-    let goBack = false;
-    try {
-      goBack = sessionStorage.getItem(VERIFY_RETURN) === '1';
-      if (done) sessionStorage.removeItem(VERIFY_RETURN);
-    } catch {}
-    $('verifyPage').innerHTML = `<section class="box verify-card">
-      ${head.image ? `<img class="verify-banner" src="${esc(head.image)}" alt="" referrerpolicy="no-referrer" decoding="async">` : ''}
-      <h2 class="verify-title">${esc(head.title)}</h2>${head.text ? `<p class="page-sub">${esc(head.text)}</p>` : ''}
-      ${points.length ? rulesMarkup(points) : ''}
-      ${done ? `<p class="verify-done">${ico('check')}<span>You are verified${goBack ? '. Taking you back to Discord…' : '!'}</span></p>
-        <a class="discord-login verify-button" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open Discord</a>`
-        : `<button type="button" class="discord-login verify-button" data-verify-start>${ico('discord')} Verify with Discord</button>`}
-      <p class="verify-fine">You can remove access anytime: Discord → Settings → Authorized Apps, or /unlink in our server.</p></section>`;
-    $('pageTools').innerHTML = editButton('verify');
-    if (done && goBack) setTimeout(() => { if (currentPage() === 'verify') location.href = discordInvite; }, 1500);
-  } catch (error) { if (!signal.aborted) pageError($('verifyPage'), error, route); }
-}
 function pageRow(key, item = {}) {
   const remove = `<button type="button" class="icon-button danger" data-page-remove aria-label="Remove">${ico('trash')}</button>`;
   if (key === 'rules') return `<div class="pe-row" data-page-row><span class="pe-num"></span><div class="pe-fields">
       <input name="title" maxlength="120" placeholder="Rule" value="${esc(item.title || '')}" aria-label="Rule">
       <textarea name="text" maxlength="400" rows="3" placeholder="Details (optional)" aria-label="Details">${esc(item.text || '')}</textarea></div>${remove}</div>`;
-  if (key === 'verify') return `<div class="pe-row" data-page-row><label class="pe-photo" title="Banner photo (used on the first row)"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-page-photo hidden>
-      <input type="hidden" name="image" value="${esc(item.image || '')}"><span class="profile-avatar">${item.image ? `<img src="${esc(item.image)}" alt="">` : ico('image')}</span></label>
-    <div class="pe-fields"><input name="title" maxlength="80" placeholder="Title" value="${esc(item.title || '')}" aria-label="Title">
-      <textarea name="text" maxlength="400" rows="2" placeholder="Text (optional)" aria-label="Text">${esc(item.text || '')}</textarea></div>${remove}</div>`;
   return `<div class="pe-row" data-page-row><label class="pe-photo" title="Photo"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-page-photo hidden>
       <input type="hidden" name="image" value="${esc(item.image || '')}"><span class="profile-avatar">${item.image ? `<img src="${esc(item.image)}" alt="">` : ico('image')}</span></label>
     <div class="pe-fields"><input name="title" maxlength="60" placeholder="Name" value="${esc(item.title || '')}" aria-label="Name">
@@ -549,32 +510,27 @@ function pageRow(key, item = {}) {
 }
 function editPage(key) {
   if (!isOwner()) return;
-  const names = { rules: ['Edit rules', 'Add rule'], credits: ['Edit credits', 'Add credit'], verify: ['Edit verify page', 'Add point'] }[key];
-  const hint = key === 'verify' ? '<p class="page-sub">The first row is the heading, text and banner photo. The other rows are the points below it.</p>' : '';
-  const fields = `${hint}<div class="pe-list" data-page-list="${key}">${pageItems[key].map(item => pageRow(key, item)).join('')}</div>
+  const names = { rules: ['Edit rules', 'Add rule'], credits: ['Edit credits', 'Add credit'] }[key];
+  const fields = `<div class="pe-list" data-page-list="${key}">${pageItems[key].map(item => pageRow(key, item)).join('')}</div>
     <button type="button" class="pill-button" data-page-add="${key}">${ico('plus')}<span>${names[1]}</span></button>`;
   openAction(names[0], fields, 'Save', async () => {
     const rows = [...$('actionFields').querySelectorAll('[data-page-row]')];
     const items = rows.map(row => Object.fromEntries([...row.querySelectorAll('[name]')].map(input => [input.name, input.value.trim()])))
       .filter(item => item.title || item.text || item.link || item.image);
     for (const item of items) {
-      if (!item.title) throw new ApiError(400, key === 'rules' ? 'Every rule needs a title.' : key === 'verify' ? 'Every row needs a title.' : 'Every credit needs a name.');
+      if (!item.title) throw new ApiError(400, key === 'rules' ? 'Every rule needs a title.' : 'Every credit needs a name.');
       if (item.link && !/^https:\/\//i.test(item.link)) throw new ApiError(400, 'Links must start with https://');
     }
     return apiWrite('page_update', { key, items });
   }, () => { showToast('Saved'); route(); }, { wide: true });
 }
 document.addEventListener('click', event => {
-  if (event.target.closest('[data-verify-start]')) {
-    try { sessionStorage.setItem(VERIFY_RETURN, '1'); } catch {}
-    return login();
-  }
   const edit = event.target.closest('[data-edit-page]');
   if (edit) return editPage(edit.dataset.editPage);
   const add = event.target.closest('[data-page-add]');
   if (add) {
     const list = $('actionFields').querySelector('[data-page-list]');
-    const most = add.dataset.pageAdd === 'verify' ? 8 : 40;
+    const most = 40;
     if (list.children.length >= most) return showToast(`Up to ${most} items.`, true);
     list.insertAdjacentHTML('beforeend', pageRow(add.dataset.pageAdd));
     list.lastElementChild.querySelector('input[name="title"]').focus();

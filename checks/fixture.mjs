@@ -140,7 +140,7 @@ export async function setup() {
           if (!['GET','HEAD'].includes(incoming.method)) Object.assign(init, { body:Readable.toWeb(incoming), duplex:'half' });
           response = await handler.fetch(new Request(url,init));
         } else {
-          const file = url.pathname === '/' ? '/index.html' : url.pathname;
+          const file = url.pathname === '/' ? '/index.html' : url.pathname === '/verify' ? '/verify.html' : url.pathname;
           if (!/^\/[a-zA-Z0-9-]+\.[a-z]+$/.test(file)) throw new Error('Unknown asset');
           response = new Response(await readFile(new URL('public' + file,root)), { headers:{
             'Content-Type':types[path.extname(file)] || 'application/octet-stream',

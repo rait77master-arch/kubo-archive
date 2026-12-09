@@ -46,12 +46,16 @@ function readSignedCookie(request, name, key) {
   }
 }
 
+// '/verify' is the standalone verify page; everything else is an archive hash route.
 function archiveRoute(route) {
+  if (route === '/verify') return route;
   return typeof route === 'string' && /^#\/(?:[a-z][a-z0-9-]*|(?:entry|chat)\/\d{1,10}(?:\/\d{1,10})?)?$/.test(route) ? route : '#/';
 }
 
 function archivePage(route, error) {
-  return '/' + (error ? '?auth=' + error : '') + archiveRoute(route);
+  const target = archiveRoute(route);
+  if (target === '/verify') return '/verify' + (error ? '?auth=' + error : '');
+  return '/' + (error ? '?auth=' + error : '') + target;
 }
 
 function startLogin(url, config) {

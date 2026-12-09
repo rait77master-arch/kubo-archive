@@ -534,7 +534,7 @@ function route() {
   else if (page === 'credits') showCredits();
   else if (page === 'moderation') showModeration();
   else if (page === 'roles') showRoles();
-  else if (page === 'verify') showVerify();
+  else if (page === 'verify') location.replace('/verify');  // the verify page stands alone
   else if (page === 'settings') settingsPage();
   else if (page === 'themes') { location.replace('#/settings'); return; }
   else if (page === 'discord') app.innerHTML = `<div class="detail panel"><h2>Discord</h2><a class="row" href="${discordInvite}" target="_blank" rel="noopener noreferrer">${ico('discord')} Open the Kubo Archive server</a></div>`;

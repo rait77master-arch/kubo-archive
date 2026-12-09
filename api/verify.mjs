@@ -1,5 +1,5 @@
 // /api/verify — member restore (RestoreCord-style) for the Kubo bot.
-//   GET                      → starts the normal site sign-in, which verifies the member
+//   GET                      → starts the normal site sign-in, which verifies the member (back to /verify)
 //   POST (from the Kubo bot) → stats | forget | pull: add saved members to a server the bot is in
 // The bot authenticates with its own bot token, which must equal DISCORD_BOT_TOKEN here, so the
 // bot and this site share one Discord application. Tokens are encrypted with a key derived from
@@ -108,6 +108,6 @@ export default {
     }
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
     // Members verify by signing in to the site (/api/auth asks for guilds.join).
-    return redirect('/api/auth?action=login&returnTo=' + encodeURIComponent('#/'));
+    return redirect('/api/auth?action=login&returnTo=' + encodeURIComponent('/verify'));
   }
 };

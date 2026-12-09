@@ -182,12 +182,27 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await alice.getByRole('button',{name:'Delete comment',exact:true}).click();
     await alice.getByText('No comments yet.',{exact:true}).waitFor();
   });
-  await t.test('verify page: verified members see the done state and a Discord link', async () => {
-    await alice.goto(origin + '/#/verify');
-    await alice.getByRole('heading',{ name:'Verify your account' }).waitFor();
-    await alice.getByText('You are verified!',{ exact:true }).waitFor();
+  await t.test('verify page stands alone: verified members see the done state and a Discord link', async () => {
+    await alice.goto(origin + '/#/verify');  // the old archive address leads to the standalone page
+    await alice.waitForURL(origin + '/verify');
+    await alice.getByRole('heading',{ name:'Kubo Archive', level:1 }).waitFor();
+    await alice.getByText('Successfully verified',{ exact:true }).waitFor();
     assert.equal(await alice.getByRole('link',{ name:'Open Discord' }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
+    assert.deepEqual(await alice.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),['https://discord.gg/xbPFykgEX4']);
+    assert.equal(await alice.locator('.site-header, #app').count(),0);
     await alice.screenshot({ path:process.env.KUBO_SHOT || '/tmp/verify-page.png' });
+  });
+  await t.test('verify page: a guest verifies with Discord and comes back to /verify', async () => {
+    const guest=await windowFor('dan');
+    await guest.context().route('https://discord.gg/**', route => route.fulfill({ status:200, contentType:'text/html', body:'discord' }));
+    await guest.goto(origin + '/verify');
+    await guest.screenshot({ path:'/tmp/verify-guest.png' });
+    await guest.getByRole('button',{ name:'Verify with Discord' }).click();
+    await guest.getByText('Successfully verified',{ exact:true }).waitFor();
+    assert.equal(new URL(guest.url()).pathname,'/verify');
+    await guest.screenshot({ path:'/tmp/verify-done.png' });
+    await guest.waitForURL('https://discord.gg/**');  // started here, so it goes back to Discord
+    await guest.context().close();
   });
   assert.deepEqual(errors,[]);
 });

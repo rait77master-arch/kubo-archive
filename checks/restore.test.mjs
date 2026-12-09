@@ -48,5 +48,5 @@ test('restore: bot API refuses callers without the bot token', async () => {
   assert.equal((await call('')).status, 401);
   const start = await verify.fetch(new Request('https://www.kuboarchive.xyz/api/verify'));
   assert.equal(start.status, 303);
-  assert.equal(start.headers.get('location'), '/api/auth?action=login&returnTo=%23%2F');
+  assert.equal(start.headers.get('location'), '/api/auth?action=login&returnTo=%2Fverify');
 });
