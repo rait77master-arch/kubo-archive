@@ -251,7 +251,7 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },danNew),403);
     await reply(app.write('category_update',{ slug:'tools', name:'Utilities', color:'#00ff00' },cara));
     assert.equal((await reply(app.get('catalog'))).categories.find(c=>c.slug==='tools').name,'Utilities');
-    // Downloads are links only: the file upload endpoint is gone (photos are the only uploads).
+    // Without R2 settings there is nowhere to put files: uploading one is refused (see r2.test.mjs).
     assert.ok((await app.write('file_upload',{ name:'My Mod.jar', size:1024 },danNew)).status>=400);
     const ticket={ url:'https://example.org/my-mod.jar' };
     const made=await create('project_create',{ title:'Upload', category:'tools', summary:'s', text:'t',

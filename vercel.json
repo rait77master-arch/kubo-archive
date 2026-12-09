@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "regions": ["hnd1"],
+  "regions": [
+    "hnd1"
+  ],
   "rewrites": [
     {
       "source": "/verify",
@@ -23,6 +25,10 @@
     {
       "source": "/og/:id(\\d+).png",
       "destination": "/api/og?id=:id"
+    },
+    {
+      "source": "/media/:path*",
+      "destination": "/api/media?key=:path*"
     }
   ],
   "headers": [
@@ -31,7 +37,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "X-Content-Type-Options",
