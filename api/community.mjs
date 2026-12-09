@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
-import { HttpError, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
+import { HttpError, appOrigin, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
+import { MAX_FILE_SIZE, presign, putObject, r2Config, safeFileName, storedFileKey } from '../server/r2.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const kinds = ['message','comment','post'];
@@ -331,6 +332,15 @@ export default {
         }
         if (action === 'chat') args.token = sessionToken(request)?.hash ?? null;
         const data = await rpc(name, args);
+        // Files kept in R2 are handed out as a link that works for a few minutes only.
+        const fileKey = action === 'download' ? storedFileKey(data?.url) : null;
+        if (fileKey) {
+          const config = r2Config();
+          if (!config) throw new HttpError(503, 'Downloads are unavailable right now. Please try again later.');
+          const name = fileKey.split('/').pop();
+          return json({ url: presign(config, 'GET', fileKey, { expires: 600,
+            query: { 'response-content-disposition': `attachment; filename="${name}"` } }) });
+        }
         if (action === 'chat') {
           const payload = JSON.stringify(data);
           const tag = '"' + createHash('sha256').update(payload).digest('base64url') + '"';
@@ -352,7 +362,35 @@ export default {
         }
         const image = await readImage(request);
         const name = new Date().toISOString().slice(0, 7) + '/' + randomBytes(16).toString('hex') + '.' + image.extension;
-        return json({ url: await uploadImage(name, image.type, image.bytes) });
+        const config = r2Config();
+        if (!config) return json({ url: await uploadImage(name, image.type, image.bytes) });
+        try {
+          await putObject(config, 'images/' + name, image.type, image.bytes);
+        } catch (error) {
+          console.error(error.message);
+          throw new HttpError(503, 'Could not upload the photo. Please try again.');
+        }
+        return json({ url: (appOrigin() || url.origin) + '/media/images/' + name });
+      }
+      // A download file goes from the browser straight to R2: this only hands out the upload link.
+      if (request.method === 'POST' && action === 'file_upload') {
+        requireCsrf(request, sessionToken(request));
+        const body = await parseBody(request);
+        const { profile } = await resolveProfile(request);
+        if (!profile) throw new HttpError(401, 'Your session expired. Sign in again.');
+        if (!await rpc('kubo_can', { actor: profile.id, permission: 'projects' })) throw new HttpError(403, 'Your role does not allow uploading files.');
+        if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'uploads', maximum: 20, seconds: 60 })) {
+          throw new HttpError(429, 'Too many uploads. Please wait a minute.');
+        }
+        const size = body?.size;
+        if (!Number.isInteger(size) || size < 1) invalid('file size');
+        if (size > MAX_FILE_SIZE) throw new HttpError(413, 'Files must be 5 GB or smaller.');
+        if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 255) invalid('file name');
+        const config = r2Config();
+        if (!config) throw new HttpError(503, 'File uploads are not set up yet.');
+        const key = 'files/' + new Date().toISOString().slice(0, 7) + '/' + randomBytes(8).toString('hex') + '/' + safeFileName(body.name);
+        return json({ uploadUrl: presign(config, 'PUT', key, { expires: 3600 }),
+          url: (appOrigin() || url.origin) + '/r2/' + key, size });
       }
       if (request.method === 'POST') {
         requireCsrf(request, sessionToken(request));

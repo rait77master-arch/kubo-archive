@@ -367,3 +367,19 @@ form label.searchfield, .users-search .searchfield { display: flex; margin: 0; }
 .flt-row.confirming { flex-wrap: wrap; }
 .flt-row.confirming .flt-name { min-width: 140px; }
 .icon-button.ok .ico { stroke-width: 2.6; }
+/* Download file on its way to storage */
+.pf-file.pf-busy { display: flex; place-content: initial; }
+.pf-file.pf-busy .file-type { display: grid; place-items: center; }
+.pf-file .pf-file-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.pf-file progress { display: block; width: 100%; height: 6px; margin-top: 6px; border: 0; border-radius: 99px; overflow: hidden; background: var(--line); accent-color: var(--brand); }
+.pf-file progress::-webkit-progress-bar { background: var(--line); }
+.pf-file progress::-webkit-progress-value { background: var(--brand); }
+.pf-file progress::-moz-progress-bar { background: var(--brand); }
+/* Downloads: a slider picks how the next download is added (file first, link second) */
+.pf-mode { display: flex; width: 100%; margin-top: 12px; }
+.pf-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; font-size: 14px; }
+.pf-mode .ico { width: 16px; height: 16px; }
+.pf-section .pf-add, .pf-section label.pf-add.pf-drop { width: 100%; margin-top: 8px; }
+.pf-add[hidden] { display: none; }
+.pf-drop { min-height: 76px; }
+.pf-drop.is-drop { border-color: var(--brand); border-style: solid; background: color-mix(in srgb, var(--brand) 10%, transparent); }

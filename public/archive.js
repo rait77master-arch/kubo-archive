@@ -355,7 +355,7 @@ function openPhoto(index){
 }
 function fileType(url){try{const ext=new URL(url).pathname.split('/').pop().split('.').slice(1).pop();return ext&&/^[a-z0-9]{1,5}$/i.test(ext)?ext.toUpperCase():'LINK'}catch{return 'LINK'}}
 function fileSize(n){if(n==null||n==='')return '';n=Number(n);const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return `${n<10&&i?n.toFixed(1):Math.round(n)} ${u[i]}`}
-function storedFile(url){try{return /\/storage\/v1\/object\/public\/project-files\//.test(new URL(url).pathname)}catch{return false}}
+function storedFile(url){try{return /^\/(?:storage\/v1\/object\/public\/project-files|r2\/files)\//.test(new URL(url).pathname)}catch{return false}}
 function storedName(url){try{const u=new URL(url);return u.searchParams.get('download')||decodeURIComponent(u.pathname.split('/').pop())}catch{return ''}}
 function openDownloads(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
@@ -402,9 +402,11 @@ function projectFields(e={}){
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">2</span>Filter</h3><div class="pf-chips" role="radiogroup" aria-label="Filter">${chips}</div></section>
   <section class="pf-section"><h3 class="pf-title"><span class="pf-num">3</span>Photos<small>${MAX_PHOTOS} max · the first is the cover</small></h3>
     <div class="pf-photos" data-image-list>${(e.images||[]).map(photoTile).join('')}<label class="pf-add-photo" data-add-photo>${ico('image')}<span>Add photos</span><input type="file" accept="image/*" multiple data-upload-image hidden></label></div></section>
-  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>paste a link · photos are the only uploads</small></h3>
+  <section class="pf-section"><h3 class="pf-title"><span class="pf-num">4</span>Downloads<small>${MAX_FILES} max</small></h3>
     <div class="pf-files" data-link-list>${(e.links||[]).map(fileRow).join('')}</div>
-    <div class="pf-add-row"><button type="button" class="pf-add" data-add-link>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></div></section>
+    <div class="seg pf-mode" role="radiogroup" aria-label="Add a download as"><button type="button" role="radio" aria-checked="true" data-link-mode="file">${ico('upload')}<span>File</span></button><button type="button" role="radio" aria-checked="false" data-link-mode="link">${ico('link')}<span>Link</span></button></div>
+    <label class="pf-add pf-drop" data-add-file>${ico('upload')}<span><b>Upload file</b><small>up to 5 GB · choose or drop it here</small></span><input type="file" multiple data-upload-file hidden></label>
+    <button type="button" class="pf-add" data-add-link hidden>${ico('link')}<span><b>Add link</b><small>any https:// URL</small></span></button></section>
   <p class="pf-note">Only share your own projects or ones you have permission to distribute.</p></div>`;
 }
 function projectPayload(form){
@@ -445,13 +447,68 @@ async function uploadPhoto(file,list){
     tile.outerHTML=photoTile(url);
   }catch(error){tile.remove();showToast(error.message,true)}
 }
+const MAX_FILE_SIZE=5*1024*1024*1024;
+function fileUploadRow(name){
+  return `<div class="pf-file pf-busy" data-uploading><span class="file-type" aria-hidden="true"><span class="spinner"></span></span>
+    <div class="pf-file-main"><b class="pf-file-name">${esc(name)}</b><small data-upload-progress>Starting…</small>
+    <progress max="100" value="0" data-upload-bar></progress></div>
+    <button type="button" class="icon-button danger" data-cancel-upload aria-label="Cancel upload">${ico('close')}</button></div>`;
+}
+// The site hands out a one-hour upload link; the browser then sends the file straight to storage.
+async function uploadFile(file,list){
+  list.insertAdjacentHTML('beforeend',fileUploadRow(file.name));
+  const row=list.lastElementChild,note=row.querySelector('[data-upload-progress]'),bar=row.querySelector('[data-upload-bar]');
+  const xhr=new XMLHttpRequest();let cancelled=false;
+  row.querySelector('[data-cancel-upload]').addEventListener('click',()=>{cancelled=true;xhr.abort();row.remove()});
+  try{
+    if(file.size>MAX_FILE_SIZE)throw new ApiError(413,'Files must be 5 GB or smaller.');
+    if(!file.size)throw new ApiError(400,'That file is empty.');
+    const ticket=await apiWrite('file_upload',{name:file.name,size:file.size});
+    if(cancelled)return;
+    await new Promise((done,fail)=>{
+      xhr.open('PUT',ticket.uploadUrl);
+      xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
+      xhr.upload.onprogress=e=>{if(!e.lengthComputable)return;const p=Math.round(e.loaded/e.total*100);bar.value=p;note.textContent=`${p}% · ${fileSize(e.loaded)} of ${fileSize(e.total)}`};
+      xhr.onload=()=>xhr.status>=200&&xhr.status<300?done():fail(new ApiError(503,'The upload failed. Please try again.'));
+      xhr.onerror=()=>fail(new ApiError(503,'Connection lost during the upload. Please try again.'));
+      xhr.onabort=()=>fail(new ApiError(499,'Upload cancelled.'));
+      xhr.send(file);
+    });
+    const label=file.name.replace(/\.[^.]+$/,'').slice(0,40)||'Download';
+    row.outerHTML=fileRow({label,url:ticket.url,size:ticket.size});
+  }catch(error){if(cancelled)return;row.remove();showToast(error.message,true)}
+}
+async function uploadFiles(files){
+  const list=$('actionFields').querySelector('[data-link-list]');
+  const room=MAX_FILES-list.children.length;
+  if(files.length>room)showToast(`Up to ${MAX_FILES} downloads.`,true);
+  await Promise.all(files.slice(0,Math.max(0,room)).map(file=>uploadFile(file,list)));
+}
+// Files can also be dropped on the upload area.
+for(const type of ['dragenter','dragover'])$('actionFields').addEventListener(type,event=>{
+  const zone=event.target.closest?.('[data-add-file]');if(!zone||!event.dataTransfer?.types.includes('Files'))return;
+  event.preventDefault();event.dataTransfer.dropEffect='copy';zone.classList.add('is-drop');
+});
+$('actionFields').addEventListener('dragleave',event=>{const zone=event.target.closest?.('[data-add-file]');if(zone&&!zone.contains(event.relatedTarget))zone.classList.remove('is-drop')});
+$('actionFields').addEventListener('drop',event=>{
+  const zone=event.target.closest?.('[data-add-file]');if(!zone)return;
+  event.preventDefault();zone.classList.remove('is-drop');
+  const files=[...(event.dataTransfer?.files||[])];if(files.length)uploadFiles(files);
+});
 $('actionFields').addEventListener('click',event=>{
   const button=event.target.closest('button');if(!button)return;
+  if(button.hasAttribute('data-link-mode')){
+    const fields=$('actionFields'),link=button.dataset.linkMode==='link';
+    button.parentElement.querySelectorAll('[data-link-mode]').forEach(b=>b.setAttribute('aria-checked',String(b===button)));
+    fields.querySelector('[data-add-file]').hidden=link;fields.querySelector('[data-add-link]').hidden=!link;
+    return;
+  }
   if(button.hasAttribute('data-add-link')){const list=$('actionFields').querySelector('[data-link-list]');if(list.children.length<MAX_FILES){list.insertAdjacentHTML('beforeend',fileRow({label:'Download',url:''}));list.lastElementChild.querySelector('input[name="link_url"]').focus()}else showToast(`Up to ${MAX_FILES} downloads.`,true)}
   else if(button.hasAttribute('data-remove-row'))button.closest('[data-link-row],[data-image-row]').remove();
 });
 $('actionFields').addEventListener('change',async event=>{
   const input=event.target;
+  if(input.matches('[data-upload-file]')&&input.files.length){const files=[...input.files];input.value='';await uploadFiles(files);return}
   if(input.matches('[data-upload-image]')&&input.files.length){
     const list=$('actionFields').querySelector('[data-image-list]');const files=[...input.files];input.value='';
     const room=MAX_PHOTOS-list.querySelectorAll('[data-image-row],[data-uploading]').length;

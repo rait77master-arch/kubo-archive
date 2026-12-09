@@ -5,7 +5,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "test": "node --test checks/integration.test.mjs checks/restore.test.mjs",
+    "test": "node --test checks/integration.test.mjs checks/restore.test.mjs checks/r2.test.mjs",
     "test:browser": "node --test checks/browser.test.mjs"
   },
   "devDependencies": {
