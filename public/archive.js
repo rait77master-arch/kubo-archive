@@ -197,7 +197,7 @@ function search() {
   return `<div class="filt" id="archiveSearch">
     <div class="chip-row"><div class="chips" id="filter" role="radiogroup" aria-label="Category"></div></div>
     <div class="tbar"><span class="vc"><b id="visibleCount">0</b> projects</span><span class="tbar-tools"><span id="addSlot"></span>
-      <div class="sdrop"><button type="button" class="sbtn" id="sortButton" aria-haspopup="true" aria-expanded="false">${ico('sort')}<span id="sortLabel">Newest</span>${ico('chevronDown')}</button>
+      <div class="sdrop"><button type="button" class="sbtn" id="sortButton" aria-haspopup="true" aria-expanded="false">${ico('sort')}<span id="sortLabel">Downloads</span>${ico('chevronDown')}</button>
         <div class="smenu" id="sort" role="radiogroup" aria-label="Sort by">${SORTS.map(s => `<button type="button" role="radio" data-sort="${s}">${s}</button>`).join('')}</div></div></span></div>
   </div>`;
 }
@@ -209,11 +209,18 @@ function filterChips(state) {
 function markSegment(container, attr, value) {
   container?.querySelectorAll(`[data-${attr}]`).forEach(b => b.setAttribute('aria-checked', String(b.dataset[attr] === value)));
 }
+// Home opens on the Clients filter; with no such filter, on All.
+const DEFAULT_CATEGORY = /^clients?$/i;
+function defaultCategory() {
+  const found = categoryList.find(c => DEFAULT_CATEGORY.test(c.slug) || DEFAULT_CATEGORY.test(c.name));
+  return found ? found.slug : 'all';
+}
 function refreshFilters() {
   const chips = $('filter');
   if (!chips) return;
   const state = listingStates.get(listingRoute);
-  if (state.category !== 'all' && !cats[state.category]) state.category = 'all';
+  if (state.category === null && categoryList.length) state.category = defaultCategory();
+  if (state.category !== null && state.category !== 'all' && !cats[state.category]) state.category = 'all';
   chips.innerHTML = filterChips(state);
   markSegment($('sort'), 'sort', state.sort);
   if ($('sortLabel')) $('sortLabel').textContent = state.sort;
@@ -239,14 +246,14 @@ function grid() {
   const state = listingStates.get(listingRoute);
   const query = state.q.trim().toLowerCase();
   const list = entries.filter(e =>
-    (state.category === 'all' || state.category === e.c) &&
+    (state.category === 'all' || state.category === null || state.category === e.c) &&
     [e.title,e.desc,e.author?.name||''].join(' ').toLowerCase().includes(query)
   );
   const sorters = {
     Newest:(a,b) => b.date - a.date,
     Oldest:(a,b) => a.date - b.date,
     Top:(a,b) => entryScore(b) - entryScore(a),
-    Downloads:(a,b) => b.downloads - a.downloads
+    Downloads:(a,b) => b.downloads - a.downloads || b.date - a.date
   };
   list.sort(sorters[state.sort]);
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -279,8 +286,8 @@ function goToPage(page) {
 function showListing(route) {
   listingRoute = route;
   if (!listingStates.has(route)) {
-    const category = route && route !== 'all' ? route : 'all';
-    listingStates.set(route, {q:'',category,sort:'Newest',page:1});
+    const category = route ? route : null;  // null: the default filter, picked once the filters are known
+    listingStates.set(route, {q:'',category,sort:'Downloads',page:1});
   }
   app.innerHTML = `<h1 class="sr-only">${route ? esc(cats[route]?.[0] || 'All uploads') : 'Kubo Archive'}</h1>
     <div class="home-col">${search()}
@@ -677,7 +684,7 @@ function saveLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value)
 
 const SETTINGS_KEY = 'kubo-settings-v1';
 const DEFAULT_THEME = 'black';
-const DEFAULT_PREFS = {glow:true,motion:true,theme:DEFAULT_THEME,mode:'dark',size:'m',sort:'Newest',counts:true,enter:true,times:true};
+const DEFAULT_PREFS = {glow:true,motion:true,theme:DEFAULT_THEME,mode:'dark',size:'m',sort:'Downloads',counts:true,enter:true,times:true};
 const savedPrefs = loadLocal(SETTINGS_KEY, {});
 // Home has a single grid layout now; older saves may still carry the list switch.
 delete savedPrefs.compact;
