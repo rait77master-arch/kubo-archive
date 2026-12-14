@@ -301,6 +301,15 @@ function writeQuery(action, body) {
   }
 }
 
+// TEMPORARY: while true, anyone can download files without logging in with Discord.
+// Set back to false to require a verified Discord account again (also in public/archive.js).
+const OPEN_DOWNLOADS = true;
+// Guests are rate limited by a hash of their IP address.
+function guestKey(request) {
+  const ip = request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+  return 'guest:' + createHash('sha256').update(ip).digest('hex').slice(0, 32);
+}
+
 // Chat, comments, votes (and downloads, above) need a verified member.
 const verifiedActions = new Set(['message_create', 'comment_create', 'vote']);
 
@@ -320,14 +329,14 @@ export default {
     try {
       if (request.method === 'GET') {
         const profile = action === 'chat' ? null : (await resolveProfile(request)).profile;
-        // Downloads are for signed-in Discord accounts only.
-        if (action === 'download' && !profile) throw new HttpError(401, 'Log in with Discord to download.');
-        if (action === 'download' && !profile.verified) throw new HttpError(403, 'Verify your Discord account to download.');
+        // Downloads are for signed-in Discord accounts only, unless OPEN_DOWNLOADS is on.
+        if (action === 'download' && !OPEN_DOWNLOADS && !profile) throw new HttpError(401, 'Log in with Discord to download.');
+        if (action === 'download' && !OPEN_DOWNLOADS && !profile.verified) throw new HttpError(403, 'Verify your Discord account to download.');
         const [name, args] = getQuery(action, url.searchParams, profile?.id ?? null);
         if (action === 'users' && !await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'users', maximum: 40, seconds: 60 })) {
           throw new HttpError(429, 'Too many searches. Please wait a minute.');
         }
-        if (action === 'download' && !await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'downloads', maximum: 30, seconds: 60 })) {
+        if (action === 'download' && !await rpc('kubo_limit', { subject_key: profile?.id ?? guestKey(request), bucket_key: 'downloads', maximum: 30, seconds: 60 })) {
           throw new HttpError(429, 'Too many downloads. Please wait a minute.');
         }
         if (action === 'chat') args.token = sessionToken(request)?.hash ?? null;

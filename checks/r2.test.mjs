@@ -81,9 +81,10 @@ test('R2: photo uploads, direct file uploads, short-lived downloads and photo re
     assert.equal(link.searchParams.get('X-Amz-Expires'), '600');
     assert.equal(link.searchParams.get('response-content-disposition'), 'attachment; filename="My_Mod_1.2_.jar"');
     assert.equal((await reply(app.get('download', { id:made.id, link:1 }, owner))).url, 'https://example.org/mod.jar');
-    await reply(app.get('download', { id:made.id, link:0 }), 401);
+    // Downloads are temporarily open to guests (OPEN_DOWNLOADS in api/community.mjs).
+    assert.equal(new URL((await reply(app.get('download', { id:made.id, link:0 }))).url).host, R2_HOST);
     const projects = (await reply(app.get('catalog'))).projects;
-    assert.equal(projects.find(p => p.id === made.id).downloads, 2);
+    assert.equal(projects.find(p => p.id === made.id).downloads, 3);
   });
 
   await t.test('helpers', () => {
