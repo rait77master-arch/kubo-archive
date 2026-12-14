@@ -326,13 +326,10 @@ async function detail(id, focus){
     :`<div class="sl sl-empty" style="--accent:${cat(e.c)[1]}">${placeholder(e)}</div>`;
   const gallery=`<div class="project-gallery car${photos.length===1?' single':''}" id="car" role="group" aria-label="Photos">${slides}</div>${photos.length>1?`<div class="dots" id="carDots">${photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`;
   const files=e.links.length;
-  const downloadButton=!files?'':canUse()?`<button type="button" class="pdl download-open" data-download-open="${id}" aria-haspopup="dialog">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
+  const downloadButton=!files?'':canUse()?`<button type="button" class="pdl download-open" data-download-open="${id}" aria-expanded="false" aria-controls="pdlFiles">${ico('download')}<span>Download</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`
     :`<button type="button" class="pdl download-open download-locked" data-login-required="download files">${ico('discord')}<span>${accountProfile?'Verify to download':'Log in to download'}</span><span class="file-count">${files} ${files===1?'file':'files'}</span></button>`;
   const tags=[e.version&&`<span class="ptag ptag-version">${ico('tag')}${esc(e.version)}</span>`,e.license&&`<span class="ptag">${esc(e.license)}</span>`].filter(Boolean).join('');
   const when=daysAgo(e.date)==='today'?'today':daysAgo(e.date)+' ago';
-  const fileList=!files?'':`<section class="psec pfiles" aria-labelledby="filesTitle"><h2 class="psec-title" id="filesTitle">Files <span class="psec-count">${files}</span></h2>
-    <div class="pfile-list">${e.links.map(link=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
-      return `<div class="pfile"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span></div>`}).join('')}</div></section>`;
   const description=e.text?.trim()&&e.text.trim()!==e.desc?.trim()?`<section class="psec pdesc" aria-labelledby="descTitle"><h2 class="psec-title" id="descTitle">Description</h2><p class="content-text">${esc(e.text)}</p></section>`:'';
   app.innerHTML=`<div class="detail pj"><p class="back-row"><a href="#/" class="back" data-back-archive>${ico('chevronLeft')}<span>Back to archive</span></a></p>
   ${gallery}
@@ -340,11 +337,12 @@ async function detail(id, focus){
     <h1>${esc(e.title)}</h1>${e.desc?`<p class="short">${esc(e.desc)}</p>`:''}${tags?`<div class="ptags">${tags}</div>`:''}
     <div class="pby">${author(e,true)}</div>
     <div class="pmeta"><span>${ico('clock')}${when}</span><span>${ico('download')}<b data-download-count>${fmt(e.downloads)}</b> downloads</span></div>
-    <div class="pact">${downloadButton}</div></section>
+    <div class="pact">${downloadButton}</div>${files&&canUse()?`<div class="pdl-files pfile-list" id="pdlFiles" role="region" aria-label="Files" hidden>${e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
+      return `<div class="pfile"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span><button type="button" class="pfile-get" data-download="${id}" data-link="${i}" aria-label="Download ${esc(link.label)}">${ico('download')}</button></div>`}).join('')}</div>`:''}</section>
   ${description}
-  ${fileList}
   ${commentSection(id)}</div>`;
   mountGallery();
+  expandPendingFiles(id);
   mountComments(id, focus)}
 async function shareProject(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
@@ -362,26 +360,27 @@ function fileType(url){try{const ext=new URL(url).pathname.split('/').pop().spli
 function fileSize(n){if(n==null||n==='')return '';n=Number(n);const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return `${n<10&&i?n.toFixed(1):Math.round(n)} ${u[i]}`}
 function storedFile(url){try{return /^\/(?:storage\/v1\/object\/public\/project-files|r2\/files)\//.test(new URL(url).pathname)}catch{return false}}
 function storedName(url){try{const u=new URL(url);return u.searchParams.get('download')||decodeURIComponent(u.pathname.split('/').pop())}catch{return ''}}
+let expandFilesFor=null;
 function openDownloads(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
   if(!canUse())return requireLogin('download files');
-  $('downloadTitle').textContent=`Download ${e.title}`;
-  $('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
-  $('downloadFiles').innerHTML=e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
-    return `<div class="download-file"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span><button type="button" class="white file-get" data-download="${id}" data-link="${i}" aria-label="Download ${esc(link.label)}">${ico('download')}</button></div>`}).join('');
-  $('downloadDialog').showModal();
+  const list=$('pdlFiles'),button=app.querySelector(`.pact [data-download-open="${id}"]`);
+  // From a card on the home page: open the project with its files shown.
+  if(!list||!button){expandFilesFor=id;location.hash='#/entry/'+id;return}
+  const open=list.hidden;list.hidden=!open;button.setAttribute('aria-expanded',String(open));
+  if(open)list.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
+function expandPendingFiles(id){if(expandFilesFor!==id)return;expandFilesFor=null;const list=$('pdlFiles');if(list&&list.hidden)openDownloads(id)}
 async function download(id,link=0){
   const e=entries.find(e=>e.id===id);if(!e)return;
-  if(!canUse()){$('downloadDialog').close();return requireLogin('download files')}
+  if(!canUse())return requireLogin('download files');
   const tab=window.open('','_blank');
   try{
     const {url}=await apiGet('download',{id,link});
     e.downloads++;
     const count=app.querySelector('[data-download-count]');if(count)count.textContent=fmt(e.downloads);
-    if($('downloadDialog').open)$('downloadSub').textContent=`${e.links.length} ${e.links.length===1?'file':'files'} · ${fmt(e.downloads)} downloads`;
     if(tab){tab.opener=null;tab.location.href=url}else location.href=url;
-  }catch(error){tab?.close();if(error.status===401||error.status===403&&/verify/i.test(error.message)){$('downloadDialog').close();if(error.status===401&&accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
+  }catch(error){tab?.close();if(error.status===401||error.status===403&&/verify/i.test(error.message)){if(error.status===401&&accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
 const MAX_PHOTOS=8,MAX_FILES=10,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
 function photoTile(url){return `<div class="pf-photo" data-image-row><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}

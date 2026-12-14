@@ -128,7 +128,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.getByText('Link copied — paste it in Discord').waitFor();
     assert.equal(await bob.evaluate(() => navigator.clipboard.readText()), origin + '/p/' + projectUrl.split('/').pop());
     await bob.getByRole('button',{name:/^Download 2 files/}).click();
-    const downloads=bob.getByRole('dialog',{name:'Download Graphite HUD'});
+    const downloads=bob.getByRole('region',{name:'Files'});
     await downloads.getByText('downloads.example.org').first().waitFor();
     const popup=bob.waitForEvent('popup');
     await downloads.getByRole('button',{name:'Download Mirror'}).click();
@@ -136,7 +136,8 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await tab.waitForURL('https://downloads.example.org/mirror.jar');
     await tab.close();
     await bob.locator('[data-download-count]').filter({ hasText:'1' }).waitFor();
-    await downloads.getByRole('button',{name:'Close'}).click();
+    await bob.getByRole('button',{name:/^Download 2 files/}).click();
+    await downloads.waitFor({ state:'hidden' });
     await bob.goto(origin + '/#/');
     await bob.getByRole('button',{name:'Filters'}).click();
     const filters=bob.getByRole('dialog',{name:'Filters'});
