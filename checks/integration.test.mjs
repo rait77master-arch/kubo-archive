@@ -93,13 +93,12 @@ test('Kubo migration, Discord session, Supabase-backed API and permissions', asy
     assert.equal(list[0].author.id,cara.profile.id);
     assert.deepEqual(list[0].links,links);
     assert.deepEqual(list[0].images,fields.images);
-    // Downloads are temporarily open to guests (OPEN_DOWNLOADS in api/community.mjs).
-    assert.equal((await reply(app.get('download',{ id:project.id }))).url,links[0].url);
+    await reply(app.get('download',{ id:project.id }),401);
     assert.equal((await reply(app.get('download',{ id:project.id },bob))).url,links[0].url);
     assert.equal((await reply(app.get('download',{ id:project.id, link:1 },bob))).url,links[1].url);
     await reply(app.get('download',{ id:project.id, link:2 },bob),404);
     await reply(app.get('download',{ id:project.id, link:-1 },bob),400);
-    assert.equal((await projects())[0].downloads,3);
+    assert.equal((await projects())[0].downloads,2);
     await reply(app.get('download',{ id:99999 },bob),404);
     await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2' },alice),403);
     await reply(app.write('project_update',{ id:project.id, ...fields, title:'Kubo HUD 2', version:'', links:[links[1]], images:[] },cara));
