@@ -331,10 +331,8 @@ async function detail(id, focus){
   const tags=[e.version&&`<span class="ptag ptag-version">${ico('tag')}${esc(e.version)}</span>`,e.license&&`<span class="ptag">${esc(e.license)}</span>`].filter(Boolean).join('');
   const when=daysAgo(e.date)==='today'?'today':daysAgo(e.date)+' ago';
   const fileList=!files?'':`<section class="psec pfiles" aria-labelledby="filesTitle"><h2 class="psec-title" id="filesTitle">Files <span class="psec-count">${files}</span></h2>
-    <div class="pfile-list">${e.links.map((link,i)=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
-      const get=canUse()?`<button type="button" class="pfile-get" data-download="${id}" data-link="${i}" aria-label="Get ${esc(link.label)}">${ico('download')}</button>`
-        :`<button type="button" class="pfile-get" data-login-required="download files" aria-label="${accountProfile?'Verify':'Log in'} to get ${esc(link.label)}">${ico('lock')}</button>`;
-      return `<div class="pfile"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span>${get}</div>`}).join('')}</div></section>`;
+    <div class="pfile-list">${e.links.map(link=>{let host='';try{host=storedFile(link.url)?['Kubo Archive',fileSize(link.size)].filter(Boolean).join(' · '):new URL(link.url).hostname}catch{}
+      return `<div class="pfile"><span class="file-type" aria-hidden="true">${esc(fileType(link.url))}</span><span class="file-info"><b>${esc(link.label)}</b><small>${esc(host)}</small></span></div>`}).join('')}</div></section>`;
   const description=e.text?.trim()&&e.text.trim()!==e.desc?.trim()?`<section class="psec pdesc" aria-labelledby="descTitle"><h2 class="psec-title" id="descTitle">Description</h2><p class="content-text">${esc(e.text)}</p></section>`:'';
   app.innerHTML=`<div class="detail pj"><p class="back-row"><a href="#/" class="back" data-back-archive>${ico('chevronLeft')}<span>Back to archive</span></a></p>
   ${gallery}
@@ -342,7 +340,7 @@ async function detail(id, focus){
     <h1>${esc(e.title)}</h1>${e.desc?`<p class="short">${esc(e.desc)}</p>`:''}${tags?`<div class="ptags">${tags}</div>`:''}
     <div class="pby">${author(e,true)}</div>
     <div class="pmeta"><span>${ico('clock')}${when}</span><span>${ico('download')}<b data-download-count>${fmt(e.downloads)}</b> downloads</span></div>
-    <div class="pact">${downloadButton}${voteControls(entryRating(e),'post',id,'Project rating')}</div></section>
+    <div class="pact">${downloadButton}</div></section>
   ${description}
   ${fileList}
   ${commentSection(id)}</div>`;
