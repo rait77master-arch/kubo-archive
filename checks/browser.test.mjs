@@ -49,7 +49,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     assert.equal(await alice.getByRole('button',{name:'Add project'}).count(),0);
     await alice.getByRole('button',{ name:'Menu' }).click();
     const menu=alice.getByRole('navigation',{ name:'Main' });
-    assert.deepEqual(await menu.getByRole('link').allTextContents(),['Home','Settings','Rules','Users','Requests','Credits']);
+    assert.deepEqual(await menu.getByRole('link').allTextContents(),['Home','Settings','Rules','Users','Credits']);
     await menu.getByRole('link',{ name:'Settings' }).click();
     assert.equal(await alice.getByRole('link',{ name:/Discord server/ }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
     assert.equal(await alice.getByRole('link',{ name:/^Publications|^Organizations/ }).count(),0);

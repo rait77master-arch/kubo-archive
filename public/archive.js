@@ -14,7 +14,7 @@ function nav() {
 
 function setActiveTab(page) {
   const tab = ['settings','themes','moderation','roles','accounts'].includes(page) ? 'settings'
-    : ['rules','users','requests','credits'].includes(page) ? page : (page === 'entry' || !page || cats[page] || page === 'all') ? 'home' : '';
+    : ['rules','users','requests','credits','bot'].includes(page) ? page : (page === 'entry' || !page || cats[page] || page === 'all') ? 'home' : '';
   document.querySelectorAll('[data-nav]').forEach(link => {
     const on = link.dataset.nav === tab;
     link.classList.toggle('on', on);
@@ -622,6 +622,7 @@ function route() {
   else if (page === 'requests') showRequests();
   else if (page === 'rules') showRules();
   else if (page === 'credits') showCredits();
+  else if (page === 'bot') showBot();
   else if (page === 'moderation') showModeration();
   else if (page === 'roles') showRoles();
   else if (page === 'verify') location.replace('/verify');  // the verify page stands alone

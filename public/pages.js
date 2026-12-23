@@ -12,9 +12,7 @@ function renderSideMenu() {
   $('sideAccount').innerHTML = p
     ? `<button type="button" class="sm-account" data-profile-id="${esc(p.id)}">${avatarMarkup(p)}<span><b>${esc(p.name)}</b>${roleBadge(p)}</span></button>`
     : `<button type="button" class="sm-account" data-login><span class="sm-guest">${ico('user')}</span><span><b>Guest</b><small>Log in with Discord</small></span></button>`;
-  $('sideNav').innerHTML = `<h4>Menu</h4>${sideLink('#/', 'home', 'Home', 'home')}${sideLink('#/settings', 'settings', 'Settings', 'settings')}
-    <h4>Community</h4>${sideLink('#/rules', 'rules', 'Rules', 'rules')}${sideLink('#/users', 'users', 'Users', 'users')}${sideLink('#/requests', 'request', 'Requests', 'requests')}${sideLink('#/credits', 'star', 'Credits', 'credits')}`;
-  $('smDiscordIcon').innerHTML = ico('discord');
+  $('sideNav').innerHTML = `<h4>Menu</h4>${sideLink('#/', 'home', 'Home', 'home')}${sideLink('#/settings', 'settings', 'Settings', 'settings')}${sideLink('#/rules', 'rules', 'Rules', 'rules')}${sideLink('#/users', 'users', 'Users', 'users')}${sideLink('#/credits', 'star', 'Credits', 'credits')}${isOwner() ? sideLink('#/bot', 'moderation', 'Bot', 'bot') : ''}`;
   setActiveTab(currentPage());
 }
 $('menuButton').addEventListener('click', () => { renderSideMenu(); $('sideMenu').showModal(); });
@@ -59,6 +57,44 @@ async function loadDiscordInfo() {
   } catch {}
 }
 
+function botStat(label, value, note) {
+  const shown = value == null || value === '' ? '–' : (typeof value === 'number' ? fmt(value) : esc(String(value)));
+  return `<div class="bot-stat"><small>${esc(label)}</small><b>${shown}</b>${note ? `<span>${esc(note)}</span>` : ''}</div>`;
+}
+async function showBot() {
+  const signal = activePage.signal;
+  app.innerHTML = `<div class="detail settings-page"><h1>Bot</h1>${skeleton(2)}</div>`;
+  await sessionReady;
+  if (signal.aborted) return;
+  if (!isOwner()) {
+    app.innerHTML = `<div class="detail settings-page"><h1>Bot</h1><p class="panel">Only the site owner can manage the bot.</p></div>`;
+    return;
+  }
+  let data;
+  try { data = await responseData(await apiFetch('/api/bot', { signal }, 16000)); }
+  catch (error) {
+    app.innerHTML = `<div class="detail settings-page"><h1>Bot</h1><div class="panel" id="botError"></div></div>`;
+    pageError($('botError'), error, route);
+    return;
+  }
+  if (signal.aborted) return;
+  const guild = data.guild || {};
+  const verified = data.verified || {};
+  const bot = data.bot;
+  const when = verified.newest ? new Date(verified.newest).toLocaleString() : '';
+  app.innerHTML = `<div class="detail settings-page"><h1>Bot</h1>
+    <section class="box"><div class="bot-head">${bot?.avatar ? `<img src="${esc(bot.avatar)}" alt="">` : ico('moderation')}<div><b>${esc(bot?.username || 'Kubo bot')}</b><small>${esc(guild.name || 'Discord server')}${data.online === false ? ' · offline' : ''}</small></div></div>
+      <div class="bot-grid">
+        ${botStat('Verified on Discord', verified.discord, verified.role || 'Verified role')}
+        ${botStat('Saved on the site', verified.site, verified.week != null ? `${fmt(verified.week)} this week` : 'Restore list')}
+        ${botStat('Members', guild.members, 'Discord server')}
+        ${botStat('Online', guild.online, 'Right now')}
+      </div>
+      ${when ? `<p class="bot-note">Newest site verification: ${esc(when)}</p>` : ''}
+      ${data.note ? `<p class="bot-note">${esc(data.note)}</p>` : ''}
+    </section></div>`;
+}
+
 // ---- dropdowns and whole-card links ----
 document.addEventListener('click', event => {
   const sortButton = event.target.closest('#sortButton');
@@ -67,8 +103,8 @@ document.addEventListener('click', event => {
   if (drop && (event.target.closest('[data-sort]') || !event.target.closest('.sdrop'))) { drop.classList.remove('open'); $('sortButton').setAttribute('aria-expanded', 'false'); }
   const hdd = document.querySelector('.hdd');
   const hddButton = event.target.closest('.hdd-button');
-  if (hddButton) { const open = !hdd.classList.contains('open'); hdd.classList.toggle('open', open); hddButton.setAttribute('aria-expanded', String(open)); }
-  else if (!event.target.closest('.hdd-menu') || event.target.closest('a')) { hdd.classList.remove('open'); hdd.querySelector('.hdd-button').setAttribute('aria-expanded', 'false'); }
+  if (hdd && hddButton) { const open = !hdd.classList.contains('open'); hdd.classList.toggle('open', open); hddButton.setAttribute('aria-expanded', String(open)); }
+  else if (hdd && (!event.target.closest('.hdd-menu') || event.target.closest('a'))) { hdd.classList.remove('open'); hdd.querySelector('.hdd-button').setAttribute('aria-expanded', 'false'); }
   const card = event.target.closest('.card[data-href]');
   if (card && !event.target.closest('a,button,input,select,textarea')) location.hash = card.dataset.href.slice(1);
 });

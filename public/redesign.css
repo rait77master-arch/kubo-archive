@@ -488,3 +488,15 @@ button.ucard:hover{border-color:var(--line2);background:var(--surface2)}
   .dcta .ico{width:18px;height:18px}
 }
 .dc-icon{background:#000}.dc-icon img{transform:scale(1.22)}
+.bot-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.bot-head img,.bot-head .ico{width:44px;height:44px;border-radius:14px;object-fit:cover;background:var(--surface2);flex:none}
+.bot-head b{display:block;font-size:16px}
+.bot-head small{color:var(--muted)}
+.bot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bot-stat{background:var(--surface2);border-radius:16px;padding:14px}
+.bot-stat small,.bot-stat span,.bot-note{color:var(--muted)}
+.bot-stat b{display:block;margin:4px 0 2px;font-size:28px;letter-spacing:-.04em;font-weight:650}
+.bot-stat span,.bot-note{display:block;font-size:12px}
+.bot-note{margin:14px 0 0}
+@media(min-width:720px){.bot-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
