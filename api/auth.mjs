@@ -58,6 +58,16 @@ function archivePage(route, error) {
   return '/' + (error ? '?auth=' + error : '') + target;
 }
 
+function banPage(route, ban) {
+  const params = new URLSearchParams({ auth: 'banned' });
+  const reason = typeof ban?.reason === 'string' ? ban.reason.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+  if (reason) params.set('reason', reason);
+  if (typeof ban?.expiresAt === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(ban.expiresAt)) params.set('until', ban.expiresAt);
+  const target = archiveRoute(route);
+  if (target === '/verify') return '/verify?' + params;
+  return '/?' + params + target;
+}
+
 function startLogin(url, config) {
   const state = randomBytes(32).toString('base64url');
   const verifier = randomBytes(32).toString('base64url');
@@ -67,7 +77,6 @@ function startLogin(url, config) {
     client_id: config.clientId,
     response_type: 'code',
     redirect_uri: config.redirectUri,
-    // guilds.join: signing in also verifies the member (joins the Kubo server, saved for /restore).
     scope: 'identify guilds.join',
     state,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -137,8 +146,9 @@ async function finishLogin(request, url, config) {
   try {
     const { token, account } = await getDiscordProfile(code, original.verifier, config);
     const session = newSession(config.signingKey);
-    await rpc('kubo_signin', { account, token: session.hash, expires: session.expires });
-    try {  // verification never blocks signing in
+    const signedIn = await rpc('kubo_signin', { account, token: session.hash, expires: session.expires });
+    if (signedIn?.banned === true) return redirect(banPage(original.route, signedIn), [clearOAuth]);
+    try {
       await verifyMember(token, account, restoreSettings(config.signingKey));
     } catch (error) {
       console.error('Sign-in verification failed', error.message);
@@ -158,7 +168,11 @@ export default {
     if (action === 'session') {
       try {
         if (request.method === 'GET') {
-          const { token, profile } = await resolveProfile(request);
+          const { token, profile, banned } = await resolveProfile(request);
+          if (banned) {
+            if (token) await rpc('kubo_session', { token: token.hash, revoke: true }).catch(() => null);
+            return json({ profile: null, banned }, 200, token ? { 'Set-Cookie': clearSession() } : {});
+          }
           return json({ profile, csrf: profile ? token.csrf : null });
         }
         if (request.method === 'DELETE') {
@@ -177,7 +191,6 @@ export default {
     const route = url.searchParams.get('returnTo');
     if (!config) return redirect(archivePage(route, 'setup'));
     if (url.origin !== config.origin) {
-      // Start OAuth from the configured domain so the callback receives the same host-only cookie.
       if (action === 'login') return redirect(config.origin + CALLBACK + '?action=login&returnTo=' + encodeURIComponent(archiveRoute(route)));
       return redirect(config.origin + archivePage(null, 'invalid'));
     }
