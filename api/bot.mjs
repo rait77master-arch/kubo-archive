@@ -1,7 +1,8 @@
 // /api/bot — owner-only snapshot of the Kubo Discord bot: verified role, site restore list, members.
 import { rpc, resolveProfile } from '../server/database.mjs';
-import { HttpError, errorResponse, json, signingKey } from '../server/http.mjs';
+import { HttpError, errorResponse, json, requireCsrf, sessionToken, signingKey } from '../server/http.mjs';
 import { discord, restoreSettings } from '../server/restore.mjs';
+import { configuration, pull } from './verify.mjs';
 
 const SNOWFLAKE = /^\d{17,22}$/;
 
@@ -54,9 +55,47 @@ async function roleSnapshot(token, guildId, roleId) {
   return { role: roleName, discord: resolved ? verified : null, scanned, denied: false };
 }
 
+function guildList(payload) {
+  if (!Array.isArray(payload)) return [];
+  return payload.filter(guild => guild && SNOWFLAKE.test(String(guild.id || ''))).slice(0, 200).map(guild => ({
+    id: String(guild.id),
+    name: typeof guild.name === 'string' ? guild.name.slice(0, 100) : 'Server'
+  }));
+}
+
+async function transfer(request) {
+  const session = sessionToken(request);
+  requireCsrf(request, session);
+  const { profile } = await resolveProfile(request);
+  if (!profile) throw new HttpError(401, 'Sign in to continue.');
+  if (profile.role !== 'owner') throw new HttpError(403, 'Only the site owner can transfer members.');
+  if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'transfer', maximum: 40, seconds: 60 })) {
+    throw new HttpError(429, 'Too many transfer steps. Please wait a minute.');
+  }
+  let body;
+  try { body = await request.json(); } catch { throw new HttpError(400, 'Invalid JSON.'); }
+  const guildId = String(body.guildId || '');
+  const roleId = body.roleId == null || body.roleId === '' ? '' : String(body.roleId);
+  const after = body.after == null || body.after === '' ? null : String(body.after);
+  if (!SNOWFLAKE.test(guildId) || (roleId && !SNOWFLAKE.test(roleId)) || (after !== null && !SNOWFLAKE.test(after))) {
+    throw new HttpError(400, 'Server and role IDs must be Discord IDs.');
+  }
+  const config = configuration();
+  if (!config?.botToken) throw new HttpError(503, 'Verification is not configured.');
+  const present = await discord('/guilds/' + guildId, { token: 'Bot ' + config.botToken });
+  if (present.status !== 200) {
+    throw new HttpError(400, 'Invite the bot to that server first, with Create Invite and Manage Roles. The old server does not need to be online.');
+  }
+  return pull({ guild_id: guildId, role_ids: roleId ? [roleId] : [], after, size: 5 }, config);
+}
+
 export default {
   async fetch(request) {
-    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET' });
+    if (request.method === 'POST') {
+      try { return await transfer(request); }
+      catch (error) { return errorResponse(error); }
+    }
+    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
     try {
       const { profile } = await resolveProfile(request);
       if (!profile) throw new HttpError(401, 'Sign in to continue.');
@@ -73,6 +112,7 @@ export default {
         bot: null,
         online: null,
         guild: { name: null, members: null, online: null },
+        guilds: [],
         verified: {
           role: null,
           discord: null,
@@ -88,10 +128,12 @@ export default {
         return json(result);
       }
 
-      const [me, guild] = await Promise.all([
+      const [me, guild, joined] = await Promise.all([
         discord('/users/@me', { token: 'Bot ' + config.botToken }),
-        discord(`/guilds/${config.guildId}?with_counts=true`, { token: 'Bot ' + config.botToken })
+        discord(`/guilds/${config.guildId}?with_counts=true`, { token: 'Bot ' + config.botToken }),
+        discord('/users/@me/guilds?limit=200', { token: 'Bot ' + config.botToken })
       ]);
+      result.guilds = guildList(joined.status === 200 ? joined.data : []);
       if (me.status === 200 && me.data) {
         result.bot = { username: me.data.username || 'Kubo', avatar: avatarUrl(me.data) };
         result.online = true;
@@ -112,7 +154,9 @@ export default {
           result.note = 'Discord did not allow a member list, so the verified-role count is hidden. Server totals still come from Discord.';
         }
       } else if (!result.note) {
-        result.note = 'Could not read the Discord server. Check VERIFY_GUILD_ID and that the bot is in the server.';
+        result.note = me.status === 200
+          ? 'The linked Discord server is unreachable. Transfer can move saved members to a new server the bot has joined.'
+          : 'Could not read the Discord server. Check VERIFY_GUILD_ID and that the bot is in the server.';
       }
       return json(result);
     } catch (error) {

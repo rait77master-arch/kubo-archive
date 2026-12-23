@@ -92,8 +92,83 @@ async function showBot() {
       </div>
       ${when ? `<p class="bot-note">Newest site verification: ${esc(when)}</p>` : ''}
       ${data.note ? `<p class="bot-note">${esc(data.note)}</p>` : ''}
-    </section></div>`;
+    </section>
+    ${transferForm(data)}</div>`;
 }
+
+function transferForm(data) {
+  const guilds = Array.isArray(data.guilds) ? data.guilds : [];
+  const saved = data.verified?.site;
+  const options = ['<option value="">Choose a server the bot is in</option>']
+    .concat(guilds.map(guild => `<option value="${esc(guild.id)}">${esc(guild.name)}</option>`)).join('');
+  const count = saved == null ? 'people who verified on the website' : `${fmt(saved)} saved ${saved === 1 ? 'member' : 'members'}`;
+  return `<section class="box"><h2 class="box-title">Transfer</h2>
+    <p class="page-sub">If the Discord server is deleted or banned, move ${count} to a new one. Invite the bot there first. The old server does not need to be online.</p>
+    <form id="transferForm" class="pform">
+      <label class="fl"><span>Server</span><select name="guild">${options}</select></label>
+      <label class="fl"><span>Server ID <i>if it is not in the list</i></span><input name="guildId" inputmode="numeric" maxlength="22" placeholder="17–20 digit ID" autocomplete="off"></label>
+      <label class="fl"><span>Verified role ID <i>optional, on the new server</i></span><input name="roleId" inputmode="numeric" maxlength="22" placeholder="Role to give everyone" autocomplete="off"></label>
+      <label class="pchk"><input type="checkbox" name="ready"><i>${ico('check')}</i><span>The bot is in that server with Create Invite and Manage Roles</span></label>
+      <p id="transferStatus" class="bot-note"></p>
+      <p id="transferError" class="form-error" role="alert" hidden></p>
+      <div class="pff"><button type="button" id="transferStop" hidden>Stop</button><button type="submit" class="white" id="transferGo">Transfer members</button></div>
+    </form></section>`;
+}
+
+let transferRun = null;
+function transferWait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+  });
+}
+app.addEventListener('submit', async event => {
+  if (event.target.id !== 'transferForm') return;
+  event.preventDefault();
+  if (transferRun) return;
+  const form = new FormData(event.target);
+  const error = $('transferError');
+  const fail = message => { error.hidden = false; error.textContent = message; };
+  error.hidden = true;
+  if (!form.get('ready')) return fail('Confirm the bot is already in the new server.');
+  const guildId = String(form.get('guildId') || form.get('guild') || '').trim();
+  const roleId = String(form.get('roleId') || '').trim();
+  if (!/^\d{17,22}$/.test(guildId)) return fail('Choose a server or paste its ID.');
+  if (roleId && !/^\d{17,22}$/.test(roleId)) return fail('Role ID must be a Discord ID.');
+  const status = $('transferStatus');
+  const stop = $('transferStop');
+  const go = $('transferGo');
+  go.disabled = true;
+  stop.hidden = false;
+  const ctrl = new AbortController();
+  transferRun = ctrl;
+  const totals = { added: 0, already: 0, revoked: 0, failed: 0 };
+  let after = null;
+  const paint = extra => { status.textContent = `Added ${fmt(totals.added)} · already there ${fmt(totals.already)} · lost access ${fmt(totals.revoked)} · failed ${fmt(totals.failed)}${extra || ''}`; };
+  try {
+    while (!ctrl.signal.aborted) {
+      const batch = await responseData(await apiFetch('/api/bot', {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'X-Kubo-CSRF': csrfToken },
+        body: JSON.stringify({ guildId, roleId: roleId || null, after })
+      }, 55000));
+      for (const key of Object.keys(totals)) totals[key] += Number(batch[key]) || 0;
+      if (batch.next) after = batch.next;
+      paint();
+      if (batch.error) throw new ApiError(400, batch.error);
+      if (batch.done) { paint(' · finished'); break; }
+      await transferWait(((Number(batch.retry_after) || 0) + 1.5) * 1000, ctrl.signal);
+    }
+  } catch (failure) {
+    if (ctrl.signal.aborted || failure?.name === 'AbortError') paint(' · stopped');
+    else fail(failure?.message || 'Transfer failed.');
+  } finally {
+    transferRun = null;
+    if (go?.isConnected) go.disabled = false;
+    if (stop?.isConnected) stop.hidden = true;
+  }
+});
+document.addEventListener('click', event => { if (event.target.id === 'transferStop') transferRun?.abort(); });
 
 // ---- dropdowns and whole-card links ----
 document.addEventListener('click', event => {

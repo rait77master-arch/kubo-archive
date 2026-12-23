@@ -12,7 +12,7 @@ export { seal, open } from '../server/restore.mjs';
 
 const PAGE_MAX = 10;
 
-function configuration() {
+export function configuration() {
   const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
   const origin = appOrigin();
   const key = signingKey();
@@ -34,7 +34,7 @@ async function fresh(row, config) {
   return { access: refreshed.data.access_token };
 }
 
-async function pull(body, config) {
+export async function pull(body, config) {
   const guildId = String(body.guild_id || '');
   const roles = (Array.isArray(body.role_ids) ? body.role_ids : []).map(String).filter(id => SNOWFLAKE.test(id)).slice(0, 5);
   const after = body.after == null ? null : String(body.after);
