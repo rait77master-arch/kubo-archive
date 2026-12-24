@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { rpc, resolveProfile } from '../server/database.mjs';
-import { restoreSettings, verifyMember } from '../server/restore.mjs';
+import { restoreSettings, verifyMember, isMember } from '../server/restore.mjs';
 import { appOrigin, signingKey, cookie, getCookie, safeEqual, json, redirect,
   newSession, clearSession, sessionToken, requireCsrf, errorResponse } from '../server/http.mjs';
 
@@ -148,10 +148,16 @@ async function finishLogin(request, url, config) {
     const session = newSession(config.signingKey);
     const signedIn = await rpc('kubo_signin', { account, token: session.hash, expires: session.expires });
     if (signedIn?.banned === true) return redirect(banPage(original.route, signedIn), [clearOAuth]);
+    const settings = restoreSettings(config.signingKey);
     try {
-      await verifyMember(token, account, restoreSettings(config.signingKey));
+      await verifyMember(token, account, settings);
     } catch (error) {
       console.error('Sign-in verification failed', error.message);
+    }
+    // Hard membership check: must be in the server after add attempt
+    const member = await isMember(settings, account.id);
+    if (!member) {
+      return redirect(archivePage(original.route, 'notmember'), [clearOAuth]);
     }
     return redirect(archivePage(original.route), [clearOAuth, session.cookie]);
   } catch (error) {
