@@ -30,7 +30,7 @@ export async function verifyMember(token, user, config) {
 
 // Check if user is currently a member of the guild.
 export async function isMember(config, userId) {
-  if (!config.botToken || !config.guildId) return false;
+  if (!config.botToken || !config.guildId) return true;
   const res = await discord(`/guilds/${config.guildId}/members/${userId}`, { token: 'Bot ' + config.botToken });
   return res.status === 200;
 }

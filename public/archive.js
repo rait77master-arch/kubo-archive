@@ -167,7 +167,7 @@ function card(e){const href='#/entry/'+e.id,files=e.links.length;
       <span class="cstats"><span class="cstat" title="Downloads" aria-label="${fmt(e.downloads)} downloads">${ico('download')}${fmt(e.downloads)}</span><span class="cstat cstat-time">${daysAgo(e.date)}</span></span></div>
     ${files?`<div class="cf"><button type="button" class="dl" data-download-open="${e.id}" aria-label="Download ${esc(e.title)}">${ico('download')}<span>Download</span></button></div>`:''}</div></article>`}
 function isAdmin(){return can('projects')}
-function toEntry(p){return {id:p.id,c:p.category,title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
+function toEntry(p){return {id:p.id,c:p.category,path:p.path||'',title:p.title,desc:p.summary,text:p.text,author:p.author,version:p.version,license:p.license,links:p.links||[],images:p.images||[],downloads:p.downloads,date:Date.parse(p.date)}}
 function applyCatalog(data){
   categoryList=data.categories;
   cats=Object.fromEntries(categoryList.map(c=>[c.slug,[c.name,c.color]]));
@@ -346,7 +346,7 @@ async function detail(id, focus){
   mountComments(id, focus)}
 async function shareProject(id){
   const e=entries.find(e=>e.id===id);if(!e)return;
-  const url=location.origin+'/p/'+id;
+  const url=location.origin+(e.path?'/'+e.path:'/p/'+id);
   if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:e.title+' — Kubo Archive',url});return}catch(error){if(error?.name==='AbortError')return}}
   try{await navigator.clipboard.writeText(url);showToast('Link copied — paste it in Discord')}
   catch{const field=document.createElement('textarea');field.value=url;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();

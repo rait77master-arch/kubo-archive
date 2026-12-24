@@ -8,6 +8,7 @@
     { "source": "/verify", "destination": "/verify.html" },
     { "source": "/api/auth/callback", "destination": "/api/auth" },
     { "source": "/p/:id(\\d+)", "destination": "/api/share?id=:id" },
+    { "source": "/:category([a-z0-9][a-z0-9-]{0,40})/:slug([a-z0-9][a-z0-9-]{0,60})", "destination": "/api/share?path=:category/:slug" },
     { "source": "/og/site.png", "destination": "/api/og?site=1" },
     { "source": "/og/:id(\\d+).png", "destination": "/api/og?id=:id" },
     { "source": "/media/:path*", "destination": "/api/media?key=:path*" }

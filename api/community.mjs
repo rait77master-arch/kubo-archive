@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
 import { HttpError, appOrigin, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
 import { MAX_FILE_SIZE, presign, putObject, r2Config, safeFileName, storedFileKey } from '../server/r2.mjs';
+import { withPaths } from '../server/paths.mjs';
+import { announceProject } from '../server/announce.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const kinds = ['message','comment','post'];
@@ -341,6 +343,7 @@ export default {
           return json({ url: presign(config, 'GET', fileKey, { expires: 600,
             query: { 'response-content-disposition': `attachment; filename="${name}"` } }) });
         }
+        if (action === 'catalog' && data?.projects) return json(withPaths(data));
         if (action === 'chat') {
           const payload = JSON.stringify(data);
           const tag = '"' + createHash('sha256').update(payload).digest('base64url') + '"';
@@ -408,7 +411,12 @@ export default {
         if (action === 'page_update') return json(await rpc('kubo_page_write', { actor: profile.id, args }));
         const writer = projectActions.has(action) ? 'kubo_project_write' : roleActions.has(action) ? 'kubo_role_write'
           : requestActions.has(action) ? 'kubo_request_write' : 'kubo_write';
-        return json(await rpc(writer, { actor: profile.id, operation: action, args }));
+        const result = await rpc(writer, { actor: profile.id, operation: action, args });
+        if (action === 'project_create' && result?.id) {
+          try { await announceProject(result.id, appOrigin() || url.origin); }
+          catch (error) { console.error('Project announcement failed', error.message); }
+        }
+        return json(result);
       }
       return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
     } catch (error) {

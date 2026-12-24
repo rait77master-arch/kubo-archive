@@ -66,6 +66,8 @@ const CALLS = {
   kubo_role_write: [['actor', 'uuid'], ['operation', 'text'], ['args', 'jsonb']],
   kubo_roles: [['actor', 'uuid']],
   kubo_session: [['token', 'text'], ['revoke', 'boolean']],
+  kubo_setting: [['setting_key', 'text']],
+  kubo_setting_write: [['actor', 'uuid'], ['setting_key', 'text'], ['setting_value', 'jsonb']],
   kubo_signin: [['account', 'jsonb'], ['token', 'text'], ['expires', 'timestamptz']],
   kubo_users: [['actor', 'uuid'], ['term', 'text'], ['before_joined', 'timestamptz'], ['before_id', 'uuid']],
   kubo_vote: [['actor', 'uuid'], ['kind', 'text'], ['target', 'integer'], ['expected', 'smallint'], ['desired', 'smallint']],

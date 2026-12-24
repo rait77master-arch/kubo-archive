@@ -55,6 +55,29 @@ async function roleSnapshot(token, guildId, roleId) {
   return { role: roleName, discord: resolved ? verified : null, scanned, denied: false };
 }
 
+function channelList(payload) {
+  if (!Array.isArray(payload)) return [];
+  return payload.filter(channel => channel && (channel.type === 0 || channel.type === 5) && SNOWFLAKE.test(String(channel.id || '')))
+    .slice(0, 200)
+    .map(channel => ({ id: String(channel.id), name: String(channel.name || 'channel').slice(0, 100) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function roleChoices(payload) {
+  if (!Array.isArray(payload)) return [];
+  return payload.filter(role => role && role.name !== '@everyone' && !role.managed && SNOWFLAKE.test(String(role.id || '')))
+    .slice(0, 200)
+    .map(role => ({ id: String(role.id), name: String(role.name || 'role').slice(0, 100) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function pingValue(value) {
+  const channelId = SNOWFLAKE.test(value?.channelId || '') ? value.channelId : '';
+  const allRoleId = SNOWFLAKE.test(value?.allRoleId || '') ? value.allRoleId : '';
+  const uploadsRoleId = SNOWFLAKE.test(value?.uploadsRoleId || '') ? value.uploadsRoleId : '';
+  return { channelId, allRoleId, uploadsRoleId };
+}
+
 function guildList(payload) {
   if (!Array.isArray(payload)) return [];
   return payload.filter(guild => guild && SNOWFLAKE.test(String(guild.id || ''))).slice(0, 200).map(guild => ({
@@ -63,17 +86,33 @@ function guildList(payload) {
   }));
 }
 
-async function transfer(request) {
+async function owner(request) {
   const session = sessionToken(request);
   requireCsrf(request, session);
   const { profile } = await resolveProfile(request);
   if (!profile) throw new HttpError(401, 'Sign in to continue.');
-  if (profile.role !== 'owner') throw new HttpError(403, 'Only the site owner can transfer members.');
+  if (profile.role !== 'owner') throw new HttpError(403, 'Only the site owner can do that.');
+  return profile;
+}
+
+async function savePings(request, body) {
+  const profile = await owner(request);
+  if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'pings', maximum: 20, seconds: 60 })) {
+    throw new HttpError(429, 'Too many saves. Please wait a minute.');
+  }
+  const value = pingValue(body);
+  if (value.allRoleId && value.allRoleId === value.uploadsRoleId) {
+    throw new HttpError(400, 'Use two different roles, or leave one empty.');
+  }
+  await rpc('kubo_setting_write', { actor: profile.id, setting_key: 'discord_pings', setting_value: value });
+  return json({ ok: true, pings: value });
+}
+
+async function transfer(request, body) {
+  const profile = await owner(request);
   if (!await rpc('kubo_limit', { subject_key: profile.id, bucket_key: 'transfer', maximum: 40, seconds: 60 })) {
     throw new HttpError(429, 'Too many transfer steps. Please wait a minute.');
   }
-  let body;
-  try { body = await request.json(); } catch { throw new HttpError(400, 'Invalid JSON.'); }
   const guildId = String(body.guildId || '');
   const roleId = body.roleId == null || body.roleId === '' ? '' : String(body.roleId);
   const after = body.after == null || body.after === '' ? null : String(body.after);
@@ -92,7 +131,11 @@ async function transfer(request) {
 export default {
   async fetch(request) {
     if (request.method === 'POST') {
-      try { return await transfer(request); }
+      try {
+        let body;
+        try { body = await request.json(); } catch { throw new HttpError(400, 'Invalid JSON.'); }
+        return body?.action === 'pings' ? await savePings(request, body) : await transfer(request, body);
+      }
       catch (error) { return errorResponse(error); }
     }
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
@@ -113,6 +156,9 @@ export default {
         online: null,
         guild: { name: null, members: null, online: null },
         guilds: [],
+        channels: [],
+        roles: [],
+        pings: { channelId: '', allRoleId: '', uploadsRoleId: '' },
         verified: {
           role: null,
           discord: null,
@@ -128,12 +174,18 @@ export default {
         return json(result);
       }
 
-      const [me, guild, joined] = await Promise.all([
+      const [me, guild, joined, channels, roles, pings] = await Promise.all([
         discord('/users/@me', { token: 'Bot ' + config.botToken }),
         discord(`/guilds/${config.guildId}?with_counts=true`, { token: 'Bot ' + config.botToken }),
-        discord('/users/@me/guilds?limit=200', { token: 'Bot ' + config.botToken })
+        discord('/users/@me/guilds?limit=200', { token: 'Bot ' + config.botToken }),
+        discord(`/guilds/${config.guildId}/channels`, { token: 'Bot ' + config.botToken }),
+        discord(`/guilds/${config.guildId}/roles`, { token: 'Bot ' + config.botToken }),
+        rpc('kubo_setting', { setting_key: 'discord_pings' }).catch(() => null)
       ]);
       result.guilds = guildList(joined.status === 200 ? joined.data : []);
+      result.channels = channelList(channels.status === 200 ? channels.data : []);
+      result.roles = roleChoices(roles.status === 200 ? roles.data : []);
+      result.pings = pingValue(pings);
       if (me.status === 200 && me.data) {
         result.bot = { username: me.data.username || 'Kubo', avatar: avatarUrl(me.data) };
         result.online = true;

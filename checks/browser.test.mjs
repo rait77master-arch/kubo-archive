@@ -126,7 +126,7 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await bob.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
     await bob.getByRole('button',{name:'Share project'}).click();
     await bob.getByText('Link copied — paste it in Discord').waitFor();
-    assert.equal(await bob.evaluate(() => navigator.clipboard.readText()), origin + '/p/' + projectUrl.split('/').pop());
+    assert.equal(await bob.evaluate(() => navigator.clipboard.readText()), origin + '/tools/graphite-hud');
     await bob.getByRole('button',{name:/^Download 2 files/}).click();
     const downloads=bob.getByRole('region',{name:'Files'});
     await downloads.getByText('downloads.example.org').first().waitFor();
