@@ -28,6 +28,13 @@ export async function verifyMember(token, user, config) {
   return 'saved';
 }
 
+// Check if user is currently a member of the guild.
+export async function isMember(config, userId) {
+  if (!config.botToken || !config.guildId) return false;
+  const res = await discord(`/guilds/${config.guildId}/members/${userId}`, { token: 'Bot ' + config.botToken });
+  return res.status === 200;
+}
+
 // ---------- token encryption (AES-256-GCM) ----------
 export function seal(text, secret) {
   const iv = randomBytes(12);
@@ -81,4 +88,3 @@ export async function addToGuild(config, guildId, userId, accessToken, roles) {
   }
   return added;
 }
-
