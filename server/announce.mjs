@@ -12,15 +12,15 @@ export async function announceProject(id, origin) {
   if (!channel || !token) return;
   const project = await findProject(id);
   if (!project?.path) return;
-  const roles = [setting.allRoleId, setting.uploadsRoleId].filter(role => SNOW.test(role || ''));
+  const role = SNOW.test(setting?.uploadsRoleId || '') ? setting.uploadsRoleId : '';
   const url = String(origin || '').replace(/\/$/, '') + '/' + project.path;
   const color = /^#[0-9a-f]{6}$/i.test(project.color || '') ? parseInt(project.color.slice(1), 16) : 0xf4f4f5;
   const sent = await discord('/channels/' + channel + '/messages', {
     method: 'POST',
     token: 'Bot ' + token,
     body: {
-      content: roles.length ? roles.map(role => '<@&' + role + '>').join(' ') : undefined,
-      allowed_mentions: { parse: [], roles },
+      content: role ? '<@&' + role + '>' : undefined,
+      allowed_mentions: { parse: [], roles: role ? [role] : [] },
       embeds: [{
         title: project.title.slice(0, 256),
         url,

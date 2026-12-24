@@ -106,11 +106,11 @@ function pingForm(data) {
   const channels = Array.isArray(data.channels) ? data.channels : [];
   const roles = Array.isArray(data.roles) ? data.roles : [];
   return `<section class="box"><h2 class="box-title">Pings</h2>
-    <p class="page-sub">Members pick a role in Discord with /pingpanel. A new site upload is posted in the channel and pings whoever opted in.</p>
+    <p class="page-sub">Pick the channel and the one role mentioned when a project is uploaded. All updates is only for other announcements, not for uploads.</p>
     <form id="pingForm" class="pform">
-      <label class="fl"><span>Channel for new projects</span><select name="channel">${optionList(channels, saved.channelId, 'No announcements')}</select></label>
-      <label class="fl"><span>All updates</span><select name="all">${optionList(roles, saved.allRoleId, 'Nobody')}</select></label>
-      <label class="fl"><span>Uploads only</span><select name="uploads">${optionList(roles, saved.uploadsRoleId, 'Nobody')}</select></label>
+      <label class="fl"><span>Channel</span><select name="channel">${optionList(channels, saved.channelId, 'No announcements')}</select></label>
+      <label class="fl"><span>Ping role <i>uploads only</i></span><select name="uploads">${optionList(roles, saved.uploadsRoleId, 'Nobody')}</select></label>
+      <label class="fl"><span>All updates <i>optional</i></span><select name="all">${optionList(roles, saved.allRoleId, 'Nobody')}</select></label>
       <p id="pingStatus" class="bot-note"></p>
       <p id="pingError" class="form-error" role="alert" hidden></p>
       <div class="pff"><button type="submit" class="white">Save</button></div>
@@ -165,7 +165,7 @@ app.addEventListener('submit', async event => {
         headers: { 'Content-Type': 'application/json', 'X-Kubo-CSRF': csrfToken },
         body: JSON.stringify({ action: 'pings', channelId, allRoleId, uploadsRoleId })
       }));
-      $('pingStatus').textContent = 'Saved. Post /pingpanel in Discord so members can choose.';
+      $('pingStatus').textContent = 'Saved. New uploads ping only that role.';
     } catch (failure) {
       error.hidden = false;
       error.textContent = failure?.message || 'Could not save.';
