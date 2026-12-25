@@ -164,7 +164,7 @@ app.addEventListener('submit', async event => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Kubo-CSRF': csrfToken },
         body: JSON.stringify({ action: 'pings', channelId, allRoleId, uploadsRoleId })
-      }));
+      }, 15000));
       $('pingStatus').textContent = 'Saved. New uploads ping only that role.';
     } catch (failure) {
       error.hidden = false;
