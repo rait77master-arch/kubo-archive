@@ -1,7 +1,9 @@
-// Posts a new-project card into the Discord channel chosen on the Bot page.
+// Posts a new project into the Discord channel chosen on the Bot page.
+// The message is the role ping plus the project link. Discord builds the
+// preview from the page, the same card as pasting the link by hand.
 import { rpc } from './database.mjs';
 import { discord } from './restore.mjs';
-import { findProject, clip } from './share.mjs';
+import { findProject } from './share.mjs';
 
 const SNOW = /^\d{17,22}$/;
 
@@ -13,22 +15,13 @@ export async function announceProject(id, origin) {
   const project = await findProject(id);
   if (!project?.path) return;
   const role = SNOW.test(setting?.uploadsRoleId || '') ? setting.uploadsRoleId : '';
-  const url = String(origin || '').replace(/\/$/, '') + '/' + project.path;
-  const color = /^#[0-9a-f]{6}$/i.test(project.color || '') ? parseInt(project.color.slice(1), 16) : 0xf4f4f5;
+  const url = String(origin || '').replace(/\/$/, '') + '/p/' + project.id;
   const sent = await discord('/channels/' + channel + '/messages', {
     method: 'POST',
     token: 'Bot ' + token,
     body: {
-      content: role ? '<@&' + role + '>' : undefined,
-      allowed_mentions: { parse: [], roles: role ? [role] : [] },
-      embeds: [{
-        title: project.title.slice(0, 256),
-        url,
-        description: clip(project.summary || 'New project on Kubo Archive.', 300),
-        color,
-        author: { name: project.category || 'Kubo Archive' },
-        ...(project.image ? { image: { url: project.image } } : {})
-      }]
+      content: (role ? '<@&' + role + '>\n' : '') + url,
+      allowed_mentions: { parse: [], roles: role ? [role] : [] }
     }
   });
   if (sent.status >= 400) console.error('Project announcement rejected', sent.status, sent.data?.code);
