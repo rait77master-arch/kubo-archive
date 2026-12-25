@@ -15,7 +15,7 @@ export async function announceProject(id, origin) {
   const project = await findProject(id);
   if (!project?.path) return;
   const role = SNOW.test(setting?.uploadsRoleId || '') ? setting.uploadsRoleId : '';
-  const url = String(origin || '').replace(/\/$/, '') + '/p/' + project.id;
+  const url = 'https://www.kuboarchive.xyz/' + project.path;
   const sent = await discord('/channels/' + channel + '/messages', {
     method: 'POST',
     token: 'Bot ' + token,
