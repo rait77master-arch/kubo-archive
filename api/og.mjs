@@ -31,7 +31,7 @@ async function photo(url, width = W, height = H) {
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length > 12_000_000) return '';
     const jpeg = await sharp(bytes, { animated: false, limitInputPixels: 50_000_000 }).rotate()
-      .resize(width, height, { fit: 'cover', position: 'north' }).flatten({ background: '#000' })
+      .resize(width, height, { fit: 'cover', position: 'attention' }).flatten({ background: '#000' })
       .jpeg({ quality: 82, mozjpeg: true }).toBuffer();
     return 'data:image/jpeg;base64,' + jpeg.toString('base64');
   } catch {
@@ -57,60 +57,42 @@ function stat(value, label) {
     h('div', { fontSize: 18, color: '#a1a1aa', marginTop: 8 }, label));
 }
 
-// Project card: inset photo on the left, text grouped beside it. The screenshot is shown whole.
+// Project card: the facts in a column on the left, the project's photo fading in from the right.
 function card(project, picture, avatar, host) {
   const len = project.title.length;
-  const titleSize = len > 36 ? 40 : len > 20 ? 52 : 64;
-  const summary = clip(project.summary, 72);
-  const downloads = compact(project.downloads) + (project.downloads === 1 ? ' download' : ' downloads');
-  const photo = h('div', {
-    width: 620, height: 372, borderRadius: 18, overflow: 'hidden',
-    background: '#101012', border: '1px solid #2a2a2e',
-    alignItems: 'center', justifyContent: 'center'
-  }, picture
-    ? img(picture, { width: 620, height: 372, objectFit: 'contain' })
-    : img(LOGO, { width: 120, height: 120, opacity: 0.16 }));
-  const left = h('div', { width: 620, flexDirection: 'column' },
-    project.category && h('div', {
-      alignSelf: 'flex-start', marginBottom: 14,
-      padding: '6px 14px', borderRadius: 999,
-      border: '1px solid #3a3a40', background: '#161618',
-      color: '#e4e4ea', fontSize: 15, fontWeight: 500
-    }, clip(project.category, 24)),
-    photo);
-  const copy = h('div', { flexDirection: 'column', justifyContent: 'center', height: 372 },
-    h('div', { alignItems: 'center', marginBottom: 18 },
-      img(LOGO, { width: 36, height: 36 }),
-      h('div', { fontSize: 20, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
-    h('div', {
-      fontSize: titleSize, fontWeight: 800, color: '#fff',
-      lineHeight: 1, letterSpacing: -2, maxHeight: titleSize * 2.15, overflow: 'hidden'
-    }, clip(project.title, 42)),
-    project.version && h('div', { marginTop: 12, fontSize: 22, fontWeight: 500, color: '#c8c8d0' }, clip(project.version, 18)),
-    summary && h('div', { marginTop: 8, fontSize: 18, fontWeight: 500, color: '#c8c8d0', lineHeight: 1.3, maxHeight: 48, overflow: 'hidden' }, summary));
-  const row = h('div', { alignItems: 'flex-end', width: 1112 }, left,
-    h('div', { width: 36 }),
-    h('div', { width: 456, flexDirection: 'column', justifyContent: 'flex-end', height: 430 }, copy));
-  const footer = h('div', { width: 1112, marginTop: 22, flexDirection: 'column' },
-    h('div', { height: 1, background: '#26262c', marginBottom: 16 }),
-    h('div', { alignItems: 'center', justifyContent: 'space-between' },
-      h('div', { alignItems: 'center' },
-        avatar
-          ? img(avatar, { width: 32, height: 32, borderRadius: 16, marginRight: 10 })
-          : h('div', { width: 32, height: 32, borderRadius: 16, marginRight: 10, background: '#3a3a40' }),
-        h('div', { fontSize: 17, fontWeight: 600, color: '#fff' }, clip(project.author || SITE_NAME, 16))),
-      h('div', { fontSize: 15, color: '#a7a7b1' }, downloads),
-      h('div', { fontSize: 15, color: '#a7a7b1' }, host)));
-  return h('div', {
-    width: W, height: H, background: '#08080a',
-    alignItems: 'center', justifyContent: 'center',
-    fontFamily: 'Inter, InterCyr, InterExt'
-  }, h('div', {
-    width: 1160, height: 586, borderRadius: 28,
-    border: '1px solid #2a2a2e', background: '#0c0c0e',
-    padding: '24px 24px 20px', flexDirection: 'column', justifyContent: 'center'
-  }, row, footer));
+  const titleSize = len > 40 ? 46 : len > 22 ? 58 : 76;
+  const summary = clip(project.summary, 110);
+  const tag = [project.category, project.version].filter(Boolean).join(' · ');
+  const left = h('div', { position: 'absolute', left: 0, top: 0, width: 600, height: H, flexDirection: 'column', justifyContent: 'space-between', padding: '54px 40px 50px 56px' },
+    h('div', { alignItems: 'center' },
+      img(LOGO, { width: 30, height: 34 }),
+      h('div', { fontSize: 22, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
+    h('div', { flexDirection: 'column' },
+      tag && h('div', { alignSelf: 'flex-start', padding: '8px 18px', borderRadius: 999, background: THEME, color: '#000', fontSize: 19, fontWeight: 800, marginBottom: 20 }, clip(tag, 40)),
+      h('div', { fontSize: titleSize, fontWeight: 800, color: '#fff', lineHeight: 1, letterSpacing: -2, maxHeight: titleSize * 3, overflow: 'hidden' }, clip(project.title, 70)),
+      summary && h('div', { marginTop: 18, fontSize: 24, color: '#a1a1aa', lineHeight: 1.35, maxHeight: 97, overflow: 'hidden' }, summary)),
+    h('div', { flexDirection: 'column' },
+      h('div', { gap: 36 },
+        stat(compact(project.downloads), project.downloads === 1 ? 'download' : 'downloads'),
+        stat(String(project.files), project.files === 1 ? 'file' : 'files')),
+      h('div', { marginTop: 22, paddingTop: 18, borderTop: '1px solid #27272a', alignItems: 'center' },
+        avatar ? img(avatar, { width: 32, height: 32, borderRadius: 16, marginRight: 12 })
+          : h('div', { width: 32, height: 32, borderRadius: 16, marginRight: 12, background: '#26262c' }),
+        h('div', { fontSize: 20, fontWeight: 800, color: '#fff' }, clip(project.author || SITE_NAME, 22)),
+        h('div', { flex: 1 }),
+        h('div', { fontSize: 19, color: '#a1a1aa' }, host))));
+  // The photo sits on the right and fades into the black behind the text, so it peeks out from the edge.
+  const backdrop = picture
+    ? img(picture, { position: 'absolute', right: 0, top: 0, width: PW, height: H, objectFit: 'cover' })
+    : img(LOGO, { position: 'absolute', right: 90, top: 120, width: 340, height: 386, opacity: 0.14 });
+  const fade = h('div', { position: 'absolute', right: 0, top: 0, width: PW, height: H,
+    backgroundImage: 'linear-gradient(90deg, #000 0%, rgba(0,0,0,.85) 14%, rgba(0,0,0,.32) 34%, rgba(0,0,0,0) 56%)' });
+  const edge = h('div', { position: 'absolute', right: 0, top: 0, width: PW, height: H,
+    backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 72%, rgba(0,0,0,.45) 100%)' });
+  return h('div', { position: 'relative', width: W, height: H, background: '#000', fontFamily: 'Inter, InterCyr, InterExt', overflow: 'hidden' },
+    backdrop, picture && fade, picture && edge, left);
 }
+const PW = 780;
 
 // Site card: brand bar, headline and the three kinds of things the archive keeps.
 function siteCard(host) {
@@ -149,7 +131,7 @@ export default {
     let project = null;
     try { project = await findProject(url.searchParams.get('id')); } catch { project = null; }
     if (!project) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
-    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, 1240, 744), photo(project.avatar, 96, 96)]);
+    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, PW, H), photo(project.avatar, 96, 96)]);
     return new ImageResponse(card(project, picture, avatar, host), {
       width: W, height: H, fonts: fontList,
       headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' }
