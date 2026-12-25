@@ -57,35 +57,41 @@ function stat(value, label) {
     h('div', { fontSize: 18, color: '#a1a1aa', marginTop: 8 }, label));
 }
 
-// Project card: photo fills the left panel, text sits as one block on the right.
+// Project card: inset photo on the left, text grouped beside it. The screenshot is shown whole.
 function card(project, picture, avatar, host) {
   const len = project.title.length;
-  const titleSize = len > 40 ? 40 : len > 22 ? 52 : 64;
-  const summary = clip(project.summary, 80);
+  const titleSize = len > 36 ? 40 : len > 20 ? 52 : 64;
+  const summary = clip(project.summary, 72);
   const downloads = compact(project.downloads) + (project.downloads === 1 ? ' download' : ' downloads');
   const photo = h('div', {
-    position: 'absolute', left: 28, top: 28, width: 520, height: 574,
-    borderRadius: 22, overflow: 'hidden', background: '#101012'
-  },
-    picture
-      ? img(picture, { width: 520, height: 574, objectFit: 'cover' })
-      : img(LOGO, { width: 160, height: 160, opacity: 0.16, margin: '207px 180px' }),
+    width: 620, height: 372, borderRadius: 18, overflow: 'hidden',
+    background: '#101012', border: '1px solid #2a2a2e',
+    alignItems: 'center', justifyContent: 'center'
+  }, picture
+    ? img(picture, { width: 620, height: 372, objectFit: 'contain' })
+    : img(LOGO, { width: 120, height: 120, opacity: 0.16 }));
+  const left = h('div', { width: 620, flexDirection: 'column' },
     project.category && h('div', {
-      position: 'absolute', left: 16, top: 16,
-      padding: '7px 14px', borderRadius: 999,
-      background: '#000c', color: '#f4f4f5', fontSize: 15, fontWeight: 600
-    }, clip(project.category, 24)));
-  const text = h('div', { flexDirection: 'column' },
-    h('div', { alignItems: 'center', marginBottom: 28 },
-      img(LOGO, { width: 40, height: 40 }),
+      alignSelf: 'flex-start', marginBottom: 14,
+      padding: '6px 14px', borderRadius: 999,
+      border: '1px solid #3a3a40', background: '#161618',
+      color: '#e4e4ea', fontSize: 15, fontWeight: 500
+    }, clip(project.category, 24)),
+    photo);
+  const copy = h('div', { flexDirection: 'column', justifyContent: 'center', height: 372 },
+    h('div', { alignItems: 'center', marginBottom: 18 },
+      img(LOGO, { width: 36, height: 36 }),
       h('div', { fontSize: 20, fontWeight: 800, color: '#fff', marginLeft: 12 }, SITE_NAME)),
     h('div', {
       fontSize: titleSize, fontWeight: 800, color: '#fff',
-      lineHeight: 0.98, letterSpacing: -2, maxHeight: titleSize * 2.2, overflow: 'hidden'
-    }, clip(project.title, 48)),
-    project.version && h('div', { marginTop: 14, fontSize: 24, fontWeight: 500, color: '#c8c8d0' }, clip(project.version, 20)),
-    summary && h('div', { marginTop: 10, fontSize: 20, color: '#c8c8d0', lineHeight: 1.3, maxHeight: 52, overflow: 'hidden' }, summary));
-  const footer = h('div', { flexDirection: 'column' },
+      lineHeight: 1, letterSpacing: -2, maxHeight: titleSize * 2.15, overflow: 'hidden'
+    }, clip(project.title, 42)),
+    project.version && h('div', { marginTop: 12, fontSize: 22, fontWeight: 500, color: '#c8c8d0' }, clip(project.version, 18)),
+    summary && h('div', { marginTop: 8, fontSize: 18, fontWeight: 500, color: '#c8c8d0', lineHeight: 1.3, maxHeight: 48, overflow: 'hidden' }, summary));
+  const row = h('div', { alignItems: 'flex-end', width: 1112 }, left,
+    h('div', { width: 36 }),
+    h('div', { width: 456, flexDirection: 'column', justifyContent: 'flex-end', height: 430 }, copy));
+  const footer = h('div', { width: 1112, marginTop: 22, flexDirection: 'column' },
     h('div', { height: 1, background: '#26262c', marginBottom: 16 }),
     h('div', { alignItems: 'center', justifyContent: 'space-between' },
       h('div', { alignItems: 'center' },
@@ -95,14 +101,15 @@ function card(project, picture, avatar, host) {
         h('div', { fontSize: 17, fontWeight: 600, color: '#fff' }, clip(project.author || SITE_NAME, 16))),
       h('div', { fontSize: 15, color: '#a7a7b1' }, downloads),
       h('div', { fontSize: 15, color: '#a7a7b1' }, host)));
-  const right = h('div', {
-    position: 'absolute', left: 580, top: 48, width: 580, height: 534,
-    flexDirection: 'column', justifyContent: 'space-between', paddingRight: 36
-  }, text, footer);
   return h('div', {
-    position: 'relative', width: W, height: H, background: '#0a0a0c',
-    fontFamily: 'Inter, InterCyr, InterExt', overflow: 'hidden'
-  }, photo, right);
+    width: W, height: H, background: '#08080a',
+    alignItems: 'center', justifyContent: 'center',
+    fontFamily: 'Inter, InterCyr, InterExt'
+  }, h('div', {
+    width: 1160, height: 586, borderRadius: 28,
+    border: '1px solid #2a2a2e', background: '#0c0c0e',
+    padding: '24px 24px 20px', flexDirection: 'column', justifyContent: 'center'
+  }, row, footer));
 }
 
 // Site card: brand bar, headline and the three kinds of things the archive keeps.
@@ -142,7 +149,7 @@ export default {
     let project = null;
     try { project = await findProject(url.searchParams.get('id')); } catch { project = null; }
     if (!project) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } });
-    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, 1040, 1148), photo(project.avatar, 96, 96)]);
+    const [fontList, picture, avatar] = await Promise.all([loadFonts(), photo(project.image, 1240, 744), photo(project.avatar, 96, 96)]);
     return new ImageResponse(card(project, picture, avatar, host), {
       width: W, height: H, fonts: fontList,
       headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' }
