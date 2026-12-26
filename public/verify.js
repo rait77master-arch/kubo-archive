@@ -3,8 +3,9 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const INVITE = 'https://discord.gg/xbPFykgEX4';
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' }[c]));
+  // Home, not a server invite: an invite drops people into the Kubo Archive channel.
+  const OPEN_DISCORD = 'https://discord.com/channels/@me';
   const RETURN_KEY = 'kubo-verify-return';  // set when verification starts here, so we go back to Discord after
   const DEFAULT = { title: 'Kubo Archive', text: 'Verify your Discord account to get access to the server.', image: '', icon: '' };
   const DEFAULT_ICON = '/icon-192.png?v=2';
@@ -55,8 +56,8 @@
       const avatar = /^https:\/\/cdn\.discordapp\.com\//.test(profile.avatarUrl || '') ? `<img src="${esc(profile.avatarUrl)}" alt="" referrerpolicy="no-referrer">` : '';
       box.innerHTML = `<div class="vok"><span class="vok-icon">${ICONS.check}</span><div><b>Successfully verified</b>
         <small>${avatar}${esc(profile.name || 'Discord account')}${goBack ? ' · returning to Discord…' : ''}</small></div></div>
-        <a class="vbtn vbtn-discord" href="${INVITE}" target="_blank" rel="noopener noreferrer">${ICONS.discord}<span>Open Discord</span></a>`;
-      if (goBack) setTimeout(() => { location.href = INVITE; }, 1800);
+        <a class="vbtn vbtn-discord" href="${OPEN_DISCORD}" target="_blank" rel="noopener noreferrer">${ICONS.discord}<span>Open Discord</span></a>`;
+      if (goBack) setTimeout(() => { location.href = OPEN_DISCORD; }, 1800);
       return;
     }
     const note = error ? `<p class="verr">${esc(error)}</p>` : profile ? '<p class="vnote">Your account isn’t verified yet. Verify again and allow “Join servers for you”.</p>' : '';
