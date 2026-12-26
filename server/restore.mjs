@@ -4,6 +4,8 @@ import { rpc } from './database.mjs';
 
 const API = 'https://discord.com/api/v10';
 export const SNOWFLAKE = /^\d{17,22}$/;
+// The second server (KUBO). Used on Vercel when VERIFY_EXTRA_GUILD_IDS is not set.
+const DEFAULT_EXTRA_GUILD = '1566874587978014720';
 
 // Bot token, Kubo server and verified role, plus the token encryption key derived from SESSION_SECRET.
 export function restoreSettings(signingKey) {
@@ -16,16 +18,70 @@ export function restoreSettings(signingKey) {
   };
 }
 
-// Save a member who granted guilds.join, add them to the Kubo server and give the verified role.
+function extraGuildIds() {
+  const raw = process.env.VERIFY_EXTRA_GUILD_IDS ?? (process.env.VERCEL ? DEFAULT_EXTRA_GUILD : '');
+  return raw.split(/[\s,]+/).filter(id => SNOWFLAKE.test(id));
+}
+
+function targets(config) {
+  const list = [];
+  const push = (guildId, roleId) => {
+    if (!SNOWFLAKE.test(guildId || '') || list.some(item => item.guildId === guildId)) return;
+    list.push({ guildId, roleId: SNOWFLAKE.test(roleId || '') ? roleId : null });
+  };
+  push(config.guildId, config.roleId);
+  for (const id of extraGuildIds()) push(id, null);
+  return list;
+}
+
+async function roleNamed(config, guildId, name) {
+  const res = await discord(`/guilds/${guildId}/roles`, { token: 'Bot ' + config.botToken });
+  if (res.status !== 200 || !Array.isArray(res.data)) return null;
+  const role = res.data.find(item => item && item.name === name && item.id !== guildId);
+  return role?.id || null;
+}
+
+async function giveRoles(config, guildId, userId, roles) {
+  let failed = null;
+  for (const role of roles) {
+    if (!role) continue;
+    const given = await discord(`/guilds/${guildId}/members/${userId}/roles/${role}`, {
+      method: 'PUT', token: 'Bot ' + config.botToken
+    });
+    if (given.status !== 204) {
+      console.error('Verify: role was not given', guildId, role, given.status, given.data?.code, given.data?.message);
+      failed = given;
+    }
+  }
+  return failed;
+}
+
+// Save a member who granted guilds.join, add them to every configured server and give Member.
 // Returns 'ok' (saved and added), 'saved' (saved, could not add) or 'scope' (no guilds.join).
 export async function verifyMember(token, user, config) {
   if (!String(token.scope || '').split(' ').includes('guilds.join') || !token.refresh_token) return 'scope';
   await rpc('kubo_restore_save', { args: sealRecord(tokenRecord(token, user), config.secret) });
-  if (!config.botToken || !config.guildId) return 'ok';
-  const joined = await addToGuild(config, config.guildId, user.id, token.access_token, config.roleId ? [config.roleId] : []);
-  if ([201, 204].includes(joined.status)) return 'ok';
-  console.error('Verify: could not add member to the server', joined.status, joined.data?.code);
-  return 'saved';
+  if (!config.botToken) return 'ok';
+  const list = targets(config);
+  if (!list.length) return 'ok';
+  let joinedPrimary = !config.guildId;
+  for (const target of list) {
+    let roleId = target.roleId || await roleNamed(config, target.guildId, 'Member');
+    let result = await addToGuild(config, target.guildId, user.id, token.access_token, roleId ? [roleId] : []);
+    if (result.roleError) {
+      const named = await roleNamed(config, target.guildId, 'Member');
+      if (named && named !== roleId) {
+        roleId = named;
+        result = await addToGuild(config, target.guildId, user.id, token.access_token, [named]);
+      }
+    }
+    const joined = [201, 204].includes(result.status);
+    if (!joined || result.roleError) {
+      console.error('Verify: could not add member to the server', target.guildId, result.status, result.data?.code);
+    }
+    if (target.guildId === config.guildId) joinedPrimary = joined;
+  }
+  return joinedPrimary ? 'ok' : 'saved';
 }
 
 // Check if user is currently a member of the guild.
@@ -78,13 +134,19 @@ export function sealRecord(record, secret) {
 }
 
 export async function addToGuild(config, guildId, userId, accessToken, roles) {
-  const added = await discord(`/guilds/${guildId}/members/${userId}`, {
+  let added = await discord(`/guilds/${guildId}/members/${userId}`, {
     method: 'PUT', token: 'Bot ' + config.botToken, body: { access_token: accessToken, ...(roles.length ? { roles } : {}) }
   });
-  if (added.status === 204) {  // already a member: Discord ignores `roles`, so add them one by one
-    for (const role of roles) {
-      await discord(`/guilds/${guildId}/members/${userId}/roles/${role}`, { method: 'PUT', token: 'Bot ' + config.botToken });
-    }
+  // A deleted role id makes Discord reject the join. Join first, then add the role.
+  if (![201, 204].includes(added.status) && roles.length) {
+    added = await discord(`/guilds/${guildId}/members/${userId}`, {
+      method: 'PUT', token: 'Bot ' + config.botToken, body: { access_token: accessToken }
+    });
+  }
+  // 204 means they were already in the server: Discord ignores `roles` on that response.
+  if ([201, 204].includes(added.status) && roles.length) {
+    const failed = await giveRoles(config, guildId, userId, roles);
+    if (failed) added.roleError = failed;
   }
   return added;
 }
