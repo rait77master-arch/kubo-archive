@@ -1,6 +1,6 @@
 // /api/verify — member restore (RestoreCord-style) for the Kubo bot.
 //   GET                      → starts the normal site sign-in, which verifies the member (back to /verify)
-//   POST (from the Kubo bot) → stats | forget | pull: add saved members to a server the bot is in
+//   POST (from the Kubo bot) → stats | forget | pull | status | sweep
 // The bot authenticates with its own bot token, which must equal DISCORD_BOT_TOKEN here, so the
 // bot and this site share one Discord application. Tokens are encrypted with a key derived from
 // SESSION_SECRET (rotating SESSION_SECRET makes saved tokens unreadable).
@@ -34,6 +34,73 @@ async function fresh(row, config) {
   return { access: refreshed.data.access_token };
 }
 
+// Ask Discord if this person still authorizes the app. Access tokens can look valid for days after
+// the app is removed, so this always calls Discord instead of trusting the stored expiry.
+async function probe(row, config) {
+  let access;
+  try {
+    access = open(row.access_token, config.secret);
+  } catch {
+    return { revoked: true };
+  }
+  const me = await discord('/users/@me', { token: 'Bearer ' + access });
+  if (me.status === 200) return { ok: true };
+  if (me.status === 429) return { retry: true };
+  if (me.status !== 401) return { unknown: true };
+  const state = await fresh({ ...row, access_expires: new Date(0).toISOString() }, config);
+  if (state.access) return { ok: true };
+  if (state.revoked) return { revoked: true };
+  if (state.retry) return { retry: true };
+  return { unknown: true };
+}
+
+async function findRow(discordId) {
+  const before = (BigInt(discordId) - 1n).toString();
+  const rows = await rpc('kubo_restore_page', { after_id: before, page_size: 1 });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row || String(row.discord_id) !== String(discordId)) return null;
+  return row;
+}
+
+async function status(body, config) {
+  const id = String(body.discord_id || '');
+  if (!SNOWFLAKE.test(id)) return json({ error: 'Invalid user.' }, 400);
+  const row = await findRow(id);
+  if (!row) return json({ verified: false });
+  const state = await probe(row, config);
+  if (state.retry) return json({ verified: false, retry_after: 5 });
+  if (state.unknown) return json({ verified: false, unknown: true });
+  if (state.revoked) {
+    await rpc('kubo_restore_forget', { member: id });
+    return json({ verified: false, revoked: true });
+  }
+  return json({ verified: !!state.ok });
+}
+
+async function sweep(body, config) {
+  const after = body.after == null || body.after === '' ? null : String(body.after);
+  if (after !== null && !SNOWFLAKE.test(after)) return json({ error: 'Invalid cursor.' }, 400);
+  const size = Math.min(Math.max(Number(body.size) || 5, 1), 5);
+  const rows = await rpc('kubo_restore_page', { after_id: after, page_size: size });
+  const revoked = [];
+  let next = after;
+  for (const row of rows) {
+    let state;
+    try {
+      state = await probe(row, config);
+    } catch {
+      state = { unknown: true };
+    }
+    if (state.retry) return json({ revoked_ids: revoked, next, done: false, retry_after: 5 });
+    if (state.revoked) {
+      await rpc('kubo_restore_forget', { member: row.discord_id });
+      revoked.push(String(row.discord_id));
+    }
+    next = String(row.discord_id);
+  }
+  return json({ revoked_ids: revoked, next, done: rows.length < size });
+}
+
 export async function pull(body, config) {
   const guildId = String(body.guild_id || '');
   const roles = (Array.isArray(body.role_ids) ? body.role_ids : []).map(String).filter(id => SNOWFLAKE.test(id)).slice(0, 5);
@@ -41,7 +108,7 @@ export async function pull(body, config) {
   if (!SNOWFLAKE.test(guildId) || (after !== null && !SNOWFLAKE.test(after))) return json({ error: 'Invalid guild or cursor.' }, 400);
   const size = Math.min(Math.max(Number(body.size) || 5, 1), PAGE_MAX);
   const rows = await rpc('kubo_restore_page', { after_id: after, page_size: size });
-  const out = { added: 0, already: 0, revoked: 0, failed: 0, next: after, done: false };
+  const out = { added: 0, already: 0, revoked: 0, failed: 0, revoked_ids: [], next: after, done: false };
 
   for (const row of rows) {
     let state;
@@ -54,6 +121,7 @@ export async function pull(body, config) {
     if (state.revoked) {
       await rpc('kubo_restore_forget', { member: row.discord_id });
       out.revoked++;
+      out.revoked_ids.push(String(row.discord_id));
     } else if (state.failed) {
       out.failed++;
     } else {
@@ -64,9 +132,10 @@ export async function pull(body, config) {
       }
       if (joined.status === 201) out.added++;
       else if (joined.status === 204) out.already++;
-      else if (joined.status === 401 || joined.data?.code === 50025) {  // access token no longer valid
+      else if (joined.status === 401 || joined.data?.code === 50025) {
         await rpc('kubo_restore_forget', { member: row.discord_id });
         out.revoked++;
+        out.revoked_ids.push(String(row.discord_id));
       } else out.failed++;
     }
     out.next = row.discord_id;
@@ -90,6 +159,8 @@ async function botApi(request, config) {
       if (!SNOWFLAKE.test(String(body.discord_id || ''))) return json({ error: 'Invalid user.' }, 400);
       return json({ removed: await rpc('kubo_restore_forget', { member: String(body.discord_id) }) });
     }
+    if (body.action === 'status') return await status(body, config);
+    if (body.action === 'sweep') return await sweep(body, config);
     if (body.action === 'pull') return await pull(body, config);
     return json({ error: 'Unknown action.' }, 400);
   } catch (error) {
@@ -100,14 +171,12 @@ async function botApi(request, config) {
 
 export default {
   async fetch(request) {
-    const url = new URL(request.url);
     const config = configuration();
     if (request.method === 'POST') {
       if (!config) return json({ error: 'Verification is not configured.' }, 503);
       return botApi(request, config);
     }
     if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
-    // Members verify by signing in to the site (/api/auth asks for guilds.join).
     return redirect('/api/auth?action=login&returnTo=' + encodeURIComponent('/verify'));
   }
 };
