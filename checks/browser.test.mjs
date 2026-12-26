@@ -193,8 +193,8 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
     await alice.waitForURL(origin + '/verify');
     await alice.getByRole('heading',{ level:1 }).waitFor();
     await alice.getByText('Successfully verified',{ exact:true }).waitFor();
-    assert.equal(await alice.getByRole('link',{ name:'Open Discord' }).getAttribute('href'),'https://discord.gg/xbPFykgEX4');
-    assert.deepEqual(await alice.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),['https://discord.gg/xbPFykgEX4']);
+    assert.equal(await alice.getByRole('link',{ name:'Open Discord' }).getAttribute('href'),'https://discord.com/channels/@me');
+    assert.deepEqual(await alice.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))),['https://discord.com/channels/@me']);
     assert.equal(await alice.locator('.site-header, #app').count(),0);
     await alice.screenshot({ path:process.env.KUBO_SHOT || '/tmp/verify-page.png' });
   });
@@ -219,14 +219,14 @@ test('Graphite archive, mobile controls and two isolated browser sessions', { ti
   });
   await t.test('verify page: a guest verifies with Discord and comes back to /verify', async () => {
     const guest=await windowFor('dan');
-    await guest.context().route('https://discord.gg/**', route => route.fulfill({ status:200, contentType:'text/html', body:'discord' }));
+    await guest.context().route(url => url.href.startsWith('https://discord.com/channels/'), route => route.fulfill({ status:200, contentType:'text/html', body:'discord' }));
     await guest.goto(origin + '/verify');
     await guest.screenshot({ path:'/tmp/verify-guest.png' });
     await guest.getByRole('button',{ name:'Verify with Discord' }).click();
     await guest.getByText('Successfully verified',{ exact:true }).waitFor();
     assert.equal(new URL(guest.url()).pathname,'/verify');
     await guest.screenshot({ path:'/tmp/verify-done.png' });
-    await guest.waitForURL('https://discord.gg/**');  // started here, so it goes back to Discord
+    await guest.waitForURL('https://discord.com/channels/@me');  // started here, so it opens Discord itself
     await guest.context().close();
   });
   assert.deepEqual(errors,[]);
