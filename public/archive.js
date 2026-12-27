@@ -156,12 +156,30 @@ function reportLoginResult() {
 function author(e,interactive=false){const role=e.author?roleBadge(e.author):'';if(interactive)return `<div class="row project-author">${personButton(e.author)}${role}</div>`;const name=e.author?.name||'Former member';return `<div class="row project-author">${avatarMarkup(e.author)}<span>${esc(name)}</span>${role}</div>`}
 function voteCounts(rating,downloads){const up=rating?fmt(rating.up):'–',down=rating?fmt(rating.down):'–';return `<span class="card-vote-counts" aria-label="${up} likes, ${down} dislikes${downloads==null?'':', '+fmt(downloads)+' downloads'}">${ico('up')} ${up} · ${ico('down')} ${down}${downloads==null?'':` · ↓ ${fmt(downloads)}`}</span>`}
 function safeImage(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:''}catch{return ''}}
+// Cards and tiles ask for a small cached preview. The lightbox still uses the original.
+function cardImage(url){
+  const src=safeImage(url);
+  if(!src)return '';
+  try{
+    const u=new URL(src);
+    const match=u.pathname.match(/^\/media\/(images\/\d{4}-\d{2}\/[0-9a-f]{32}\.(?:png|jpg|webp|gif))$/);
+    if(!match)return src;
+    u.pathname='/media/t/'+match[1];
+    return u.href;
+  }catch{return src}
+}
 function placeholder(e){return `<span class="ph-logo">${logoSvg()}</span>`}
-function thumbMarkup(e){const src=safeImage(e.images[0]);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:placeholder(e)}
+function thumbMarkup(e,eager){const full=safeImage(e.images?.[0]||'');const src=cardImage(full);if(!src)return placeholder(e);const fullAttr=src!==full?` data-full="${esc(full)}"`:'';return `<img src="${esc(src)}"${fullAttr} alt="" loading="${eager?'eager':'lazy'}"${eager?' fetchpriority="high"':''} decoding="async" referrerpolicy="no-referrer">`}
+document.addEventListener('error',event=>{
+  const img=event.target;
+  if(!(img instanceof HTMLImageElement)||!img.dataset.full||img.getAttribute('src')===img.dataset.full)return;
+  img.src=img.dataset.full;
+  img.removeAttribute('data-full');
+},true);
 function daysAgo(date){if(!Number.isFinite(date))return 'today';const d=Math.floor((Date.now()-date)/86400000);return d<1?'today':d+'d'}
-function card(e){const href='#/entry/'+e.id,files=e.links.length;
+function card(e,eager){const href='#/entry/'+e.id,files=e.links.length;
   return `<article class="card" data-href="${href}" style="--accent:${cat(e.c)[1]}">
-  <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${thumbMarkup(e)}<span class="th-tag">${esc(cat(e.c)[0])}</span></a>
+  <a class="thumb" href="${href}" tabindex="-1" aria-hidden="true">${thumbMarkup(e,eager)}<span class="th-tag">${esc(cat(e.c)[0])}</span></a>
   <div class="cb"><h3><a href="${href}">${esc(e.title)}</a></h3><p class="desc">${esc(e.desc)}</p>
     <div class="cmeta"><span class="cauthor">${avatarMarkup(e.author)}<span class="cauthor-name"><b>${esc(e.author?.name||'Former member')}</b>${e.author?roleBadge(e.author):''}</span></span>
       <span class="cstats"><span class="cstat" title="Downloads" aria-label="${fmt(e.downloads)} downloads">${ico('download')}${fmt(e.downloads)}</span><span class="cstat cstat-time">${daysAgo(e.date)}</span></span></div>
@@ -261,7 +279,7 @@ function grid() {
   const offset = (state.page - 1) * PAGE_SIZE;
   const visible = list.slice(offset, offset + PAGE_SIZE);
   if ($('visibleCount')) $('visibleCount').textContent = fmt(list.length);
-  $('grid').innerHTML = visible.map(card).join('') ||
+  $('grid').innerHTML = visible.map((e,i)=>card(e,i===0)).join('') ||
     `<p class="community-empty">${catalogLoaded ? (entries.length ? 'No matching projects.' : 'No projects yet.') : 'Loading projects…'}</p>`;
   $('pageStatus').textContent = visible.length
     ? `Showing ${offset + 1}–${offset + visible.length} of ${list.length} entries. Page ${state.page} of ${pages}.`
@@ -322,7 +340,7 @@ async function detail(id, focus){
   if(!e){app.innerHTML='<div class="detail"><p><a href="#/" data-back-archive>← Back to archive</a></p><div class="panel"><h2>Project not found</h2><p>It may have been removed.</p></div></div>';return}
   const manage=isAdmin()?`<div class="row manage"><button type="button" class="icon-button" data-project-edit="${e.id}" aria-label="Edit project">${ico('pencil')}</button><button type="button" class="icon-button danger" data-project-delete="${e.id}" aria-label="Delete project">${ico('trash')}</button></div>`:'';
   const photos=e.images.map(safeImage).filter(Boolean);
-  const slides=photos.length?photos.map((src,i)=>`<button type="button" class="sl" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(src)}" alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer" draggable="false"></button>`).join('')
+  const slides=photos.length?photos.map((src,i)=>{const small=cardImage(src);const fullAttr=small!==src?` data-full="${esc(src)}"`:'';return `<button type="button" class="sl" data-photo="${i}" aria-label="Open photo ${i+1}"><img src="${esc(small)}"${fullAttr} alt="" loading="${i?'lazy':'eager'}" decoding="async" referrerpolicy="no-referrer" draggable="false"></button>`}).join('')
     :`<div class="sl sl-empty" style="--accent:${cat(e.c)[1]}">${placeholder(e)}</div>`;
   const gallery=`<div class="project-gallery car${photos.length===1?' single':''}" id="car" role="group" aria-label="Photos">${slides}</div>${photos.length>1?`<div class="dots" id="carDots">${photos.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}`;
   const files=e.links.length;
@@ -383,7 +401,7 @@ async function download(id,link=0){
   }catch(error){tab?.close();if(error.status===401||error.status===403&&/verify/i.test(error.message)){if(error.status===401&&accountProfile)applyProfile(null);requireLogin('download files')}else showToast(error.message,true)}
 }
 const MAX_PHOTOS=8,MAX_FILES=10,PHOTO_TYPES=['image/png','image/jpeg','image/webp','image/gif'];
-function photoTile(url){return `<div class="pf-photo" data-image-row><img src="${esc(url)}" alt="" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}
+function photoTile(url){const shown=cardImage(url)||url;return `<div class="pf-photo" data-image-row><img src="${esc(shown)}" alt="" decoding="async" referrerpolicy="no-referrer"><input type="hidden" name="image_url" value="${esc(url)}"><span class="pf-cover-tag">Cover</span><button type="button" class="pf-remove" data-remove-row aria-label="Remove photo">${ico('close')}</button></div>`}
 function fileRow(link={}){
   const file=link.size!=null||storedFile(link.url||'');
   const label=esc(link.label||'Download');
@@ -425,17 +443,16 @@ function projectPayload(form){
 function uploadingRow(){
   return `<div class="pf-photo pf-busy" data-uploading><span class="spinner" aria-hidden="true"></span><small>Uploading…</small></div>`;
 }
-// Phone photos are often over the 4 MB limit: scale them down in the browser first.
+// Phone photos are large: keep a sharp-enough WebP and drop the original bytes.
 async function preparePhoto(file){
   if(file.type==='image/gif')return file;
-  let bitmap;try{bitmap=await createImageBitmap(file)}catch{return file}
-  const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
-  if(scale===1&&file.size<=3.5*1024*1024&&PHOTO_TYPES.includes(file.type)){bitmap.close?.();return file}
-  const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  let bitmap;try{bitmap=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{return file}
+  const scale=Math.min(1,1920/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
   canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
-  const blob=await new Promise(done=>canvas.toBlob(done,'image/webp',.86));
-  if(blob&&blob.type==='image/webp')return blob;
-  return await new Promise(done=>canvas.toBlob(done,'image/jpeg',.86))||file;
+  const blob=await new Promise(done=>canvas.toBlob(done,'image/webp',.8));
+  if(blob&&blob.size&&blob.size<file.size)return blob;
+  return file;
 }
 async function uploadPhoto(file,list){
   const add=list.querySelector('[data-add-photo]');

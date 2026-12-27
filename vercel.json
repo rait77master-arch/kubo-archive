@@ -25,6 +25,7 @@
     }
   ],
   "functions": {
-    "api/og.mjs": { "includeFiles": "server/fonts/**", "memory": 1024 }
+    "api/og.mjs": { "includeFiles": "server/fonts/**", "memory": 1024 },
+    "api/media.mjs": { "memory": 1024, "maxDuration": 30 }
   }
 }

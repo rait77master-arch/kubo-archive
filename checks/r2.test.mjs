@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import media from '../api/media.mjs';
+import sharp from 'sharp';
 import { presign, safeFileName, storedFileKey } from '../server/r2.mjs';
 import { setup } from './fixture.mjs';
 
@@ -12,13 +13,21 @@ const R2_HOST = R2.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com';
 test('R2: photo uploads, direct file uploads, short-lived downloads and photo redirects', async t => {
   const app = await setup();
   const objects = [];
+  const store = new Map();
   const fixtureFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     const target = new URL(url);
     if (target.hostname !== R2_HOST) return fixtureFetch(url, options);
     assert.equal(target.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256');
-    objects.push({ method:options.method, path:target.pathname, type:options.headers['Content-Type'], size:options.body.length });
-    return new Response(null, { status:200 });
+    const method = options.method || 'GET';
+    if (method === 'PUT') {
+      store.set(target.pathname, { type: options.headers['Content-Type'], body: Buffer.from(options.body) });
+      objects.push({ method, path: target.pathname, type: options.headers['Content-Type'], size: options.body.length });
+      return new Response(null, { status: 200 });
+    }
+    const hit = store.get(target.pathname);
+    if (!hit) return new Response('missing', { status: 404 });
+    return new Response(hit.body, { status: 200, headers: { 'content-type': hit.type || 'application/octet-stream' } });
   };
   t.after(async () => {
     for (const key of Object.keys(R2)) delete process.env[key];
@@ -55,6 +64,23 @@ test('R2: photo uploads, direct file uploads, short-lived downloads and photo re
     assert.equal(new URL(redirect.headers.get('location')).host, R2_HOST);
     assert.match(redirect.headers.get('cache-control'), /s-maxage=3600/);
     assert.equal((await media.fetch(new Request('https://kubo.example/api/media?key=files/../secret'))).status, 404);
+  });
+
+  await t.test('card photos use a small cached preview and keep the original', async () => {
+    const png = await sharp({ create: { width: 64, height: 40, channels: 3, background: '#336699' } }).png().toBuffer();
+    const photo = await reply(app.raw('image_upload', png, 'image/png', owner));
+    const key = 't' + new URL(photo.url).pathname.slice('/media'.length);
+    const preview = await media.fetch(new Request('https://kubo.example/api/media?key=' + encodeURIComponent(key)));
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get('content-type'), 'image/webp');
+    assert.match(preview.headers.get('cache-control'), /immutable/);
+    const bytes = Buffer.from(await preview.arrayBuffer());
+    assert.equal(bytes.subarray(0, 4).toString(), 'RIFF');
+    assert.ok(bytes.length < png.length || bytes.length < 8000);
+    const again = await media.fetch(new Request('https://kubo.example/api/media?key=' + encodeURIComponent(key)));
+    assert.equal(again.headers.get('content-type'), 'image/webp');
+    const full = await media.fetch(new Request('https://kubo.example/api/media?key=' + new URL(photo.url).pathname.slice('/media/'.length)));
+    assert.equal(full.status, 302);
   });
 
   let ticket;

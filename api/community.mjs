@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { rpc, resolveProfile, uploadImage } from '../server/database.mjs';
 import { HttpError, appOrigin, errorResponse, headers, json, requireCsrf, sessionToken } from '../server/http.mjs';
 import { MAX_FILE_SIZE, presign, putObject, r2Config, safeFileName, storedFileKey } from '../server/r2.mjs';
+import { makeThumb, thumbKeyFor } from '../server/thumbs.mjs';
 import { withPaths } from '../server/paths.mjs';
 import { announceProject } from '../server/announce.mjs';
 
@@ -368,6 +369,12 @@ export default {
         const config = r2Config();
         if (!config) return json({ url: await uploadImage(name, image.type, image.bytes) });
         try {
+          try {
+            const webp = await makeThumb(image.bytes);
+            await putObject(config, thumbKeyFor('images/' + name), 'image/webp', webp);
+          } catch (error) {
+            console.error(error.message);
+          }
           await putObject(config, 'images/' + name, image.type, image.bytes);
         } catch (error) {
           console.error(error.message);

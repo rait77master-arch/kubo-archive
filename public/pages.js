@@ -281,8 +281,22 @@ function mountGallery() {
 }
 function openLightbox(photos, index) {
   const track = $('lbTrack');
-  track.innerHTML = photos.map(src => `<div class="lb-slide"><img src="${esc(src)}" alt="" referrerpolicy="no-referrer" draggable="false"></div>`).join('');
-  const count = () => { const i = Math.round(track.scrollLeft / track.clientWidth); $('lbCount').textContent = photos.length > 1 ? `${i + 1} / ${photos.length}` : ''; return i; };
+  const smallOf = src => typeof cardImage === 'function' ? cardImage(src) : src;
+  track.innerHTML = photos.map(src => {
+    const small = smallOf(src);
+    const pending = small !== src ? ` data-full="${esc(src)}"` : '';
+    return `<div class="lb-slide"><img src="${esc(small)}"${pending} alt="" decoding="async" referrerpolicy="no-referrer" draggable="false"></div>`;
+  }).join('');
+  const fill = i => {
+    const img = track.children[i]?.querySelector('img');
+    if (img?.dataset.full) { img.src = img.dataset.full; img.removeAttribute('data-full'); }
+  };
+  const count = () => {
+    const i = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+    $('lbCount').textContent = photos.length > 1 ? `${i + 1} / ${photos.length}` : '';
+    fill(i - 1); fill(i); fill(i + 1);
+    return i;
+  };
   track.onscroll = count;
   $('lightbox').showModal();
   track.scrollLeft = index * track.clientWidth;
@@ -328,7 +342,7 @@ function renderSearch() {
   $('searchResults').innerHTML = !catalogLoaded ? '<p class="sd-empty">Loading projects…</p>' : searchList.length
     ? `<p class="sd-label">${query ? `${searchList.length} result${searchList.length === 1 ? '' : 's'}` : 'Top rated'}</p>` + searchList.map((e, i) =>
       `<a class="sd-row${i === searchIndex ? ' on' : ''}" role="option" aria-selected="${i === searchIndex}" href="#/entry/${e.id}" data-search-row="${i}" style="--accent:${cat(e.c)[1]}">
-        <span class="sd-thumb">${safeImage(e.images[0]) ? `<img src="${esc(safeImage(e.images[0]))}" alt="" referrerpolicy="no-referrer">` : logoSvg()}</span>
+        <span class="sd-thumb">${safeImage(e.images[0]) ? `<img src="${esc(cardImage(safeImage(e.images[0])))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoSvg()}</span>
         <span class="sd-text"><b>${mark(e.title)}</b><small>${esc(cat(e.c)[0])} · ${esc(e.author?.name || 'Former member')}</small></span>
         <span class="sd-go" aria-hidden="true">↵</span></a>`).join('')
     : `<p class="sd-empty">Nothing found for “${esc(query)}”.</p>`;
