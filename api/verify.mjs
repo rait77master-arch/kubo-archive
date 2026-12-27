@@ -11,11 +11,6 @@ import { SNOWFLAKE, restoreSettings, open, discord, tokenRecord, sealRecord, add
 export { seal, open } from '../server/restore.mjs';
 
 const PAGE_MAX = 10;
-// Unknown Guild / Missing Access: the bot is not in that server, nothing else can succeed.
-const GUILD_FATAL = new Set([10004, 50001]);
-// Missing Permissions on the first person means Create Invite / Manage Roles is missing.
-// The same code later is one member (banned, role above the bot, full server list).
-const FIRST_FATAL = new Set([50013]);
 
 export function configuration() {
   const { DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET } = process.env;
@@ -106,12 +101,10 @@ async function sweep(body, config) {
   return json({ revoked_ids: revoked, next, done: rows.length < size });
 }
 
-// A 403/404 is fatal only when the bot cannot add anyone. A banned member, a full server list or a
-// role above the bot is one person: count them failed and keep going.
-function blocksGuild(joined, progress) {
-  const code = Number(joined.data?.code);
-  if (joined.status === 404 || GUILD_FATAL.has(code)) return true;
-  return !progress && FIRST_FATAL.has(code);
+// Unknown Guild: the bot is not in that server. Every other 403 (banned, role above the bot,
+// full server list, missing a permission on one person) is one member and must not stop the pull.
+function notInGuild(joined) {
+  return joined.status === 404 || Number(joined.data?.code) === 10004;
 }
 
 export async function pull(body, config) {
@@ -141,8 +134,8 @@ export async function pull(body, config) {
     } else {
       const joined = await addToGuild(config, guildId, row.discord_id, state.access, roles);
       if (joined.status === 429) return json({ ...out, retry_after: Math.ceil(Number(joined.data?.retry_after) || 5) });
-      const progress = out.added + out.already > 0;
-      if ((joined.status === 403 || joined.status === 404) && blocksGuild(joined, progress)) {
+      if (notInGuild(joined)) {
+        out.next = row.discord_id;
         return json({ ...out, error: 'The bot cannot add members to that server. Make sure it is there with Create Invite and Manage Roles, and that the site and bot use the same Discord application.' }, 400);
       }
       if (joined.status === 201) out.added++;
