@@ -4,8 +4,6 @@ import { rpc } from './database.mjs';
 
 const API = 'https://discord.com/api/v10';
 export const SNOWFLAKE = /^\d{17,22}$/;
-// The second server (KUBO). Used on Vercel when VERIFY_EXTRA_GUILD_IDS is not set.
-const DEFAULT_EXTRA_GUILD = '1566874587978014720';
 
 // Bot token, Kubo server and verified role, plus the token encryption key derived from SESSION_SECRET.
 export function restoreSettings(signingKey) {
@@ -19,7 +17,7 @@ export function restoreSettings(signingKey) {
 }
 
 function extraGuildIds() {
-  const raw = process.env.VERIFY_EXTRA_GUILD_IDS ?? (process.env.VERCEL ? DEFAULT_EXTRA_GUILD : '');
+  const raw = process.env.VERIFY_EXTRA_GUILD_IDS || '';
   return raw.split(/[\s,]+/).filter(id => SNOWFLAKE.test(id));
 }
 
